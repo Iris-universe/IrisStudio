@@ -5,7 +5,7 @@ const KICK = [
   { sec: 'Hauteur (le « pitch drop »)' },
   { id: 'start', label: 'Départ', min: 100, max: 4000, def: 900, unit: 'Hz', log: true, help: 'Hauteur au tout début du kick. Haute (1500-3000 Hz) = attaque qui claque, le « tok » des kicks hardcore/uptempo ; basse = kick rond.' },
   { id: 'pdec', label: 'Descente', min: 2, max: 200, def: 25, unit: 'ms', log: true, help: 'Vitesse à laquelle la hauteur descend du Départ vers la Queue. Court = punch sec ; long = effet « piou » (zap).' },
-  { id: 'end', label: 'Queue', min: 30, max: 150, def: 55, unit: 'Hz', log: true, help: 'Hauteur finale : la « note » du kick quand il joue C5 (le pas du séquenceur). Accorde-la sur la tonalité du morceau ; dans le piano roll, les autres notes montent ou descendent la queue (mélodie de kick).' },
+  { id: 'end', label: 'Queue', min: 30, max: 400, def: 55, unit: 'Hz', log: true, help: 'Hauteur finale : la « note » du kick quand il joue C5 (le pas du séquenceur). Accorde-la sur la tonalité du morceau ; dans le piano roll, les autres notes montent ou descendent la queue (mélodie de kick).' },
   { sec: 'Volume dans le temps' },
   { id: 'hold', label: 'Maintien', min: 0, max: 300, def: 20, unit: 'ms', help: 'Temps pendant lequel le kick reste à plein volume avant de décroître.' },
   { id: 'decay', label: 'Durée', min: 30, max: 2000, def: 300, unit: 'ms', log: true, help: 'Longueur du kick. Techno/house : 200-300 ms ; hardcore : 300-500 ; uptempo : 500-900 (queue longue).' },

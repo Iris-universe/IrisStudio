@@ -6,7 +6,7 @@ Studio de création musicale gratuit façon FL Studio (séquenceur pas à pas, p
 `cargo build --release` (Rust dans `%USERPROFILE%\.cargo\bin`). **`ui/` est intégré au binaire** : recompiler après chaque modif d'interface. `cargo build` → `target\debug\irisstudio.exe` (console visible).
 Test du moteur sans interface : `irisstudio.exe --render projet.json sortie.wav [song|pattern]` (affiche les crêtes par piste du mixeur ; piste 0 = master avant le limiteur).
 
-Sans Windows (ou sans fenêtre) : `rendu/` est un petit programme à part (ni Tauri ni carte son) qui compile les **mêmes fichiers** `src/audio/{core,inst,fx,dsp}.rs`, `src/song.rs`, `src/export.rs`. `cargo test --release --manifest-path rendu/Cargo.toml` = essais du moteur ; `outils/rendre.sh mode-calme` = compose, rend et mesure un morceau (`PISTES=1` : un WAV par piste) ; `irisstudio-rendu p.irisp s.wav --mesures 65-68 --pistes` = un extrait.
+Sans Windows (ou sans fenêtre) : `rendu/` est un petit programme à part (ni Tauri ni carte son) qui compile les **mêmes fichiers** `src/audio/{core,inst,fx,dsp}.rs`, `src/song.rs`, `src/export.rs`. `cargo test --release --manifest-path rendu/Cargo.toml` = essais du moteur ; `outils/rendre.sh mode-calme` (ou `cinq-heures`, `deconnecter`) = compose, rend et mesure un morceau (`PISTES=1` : un WAV par piste) ; `irisstudio-rendu p.irisp s.wav --mesures 65-68 --pistes` = un extrait.
 
 ## Rust (`src/`)
 - `song.rs` : projet JSON → morceau compilé (canaux, motifs, liste d'évènements de la playlist, pistes du mixeur, effets). Ticks : 96 par temps, 1 pas = 24, 1 mesure = 384. Swing appliqué ici. `Samples` = cache des fichiers audio (décodés + rééchantillonnés).
