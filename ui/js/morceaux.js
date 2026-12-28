@@ -39,6 +39,7 @@ function carnet(nom, bpm) {
       return addAuto(p, name, { type: 'fx', id: fx.id, p: spec.idx }, pts.map(([m, v]) => [(m - 1) * BAR, v]), spec.log ? 'log' : 'lin');
     },
     courbeSon(name, ch, k, pts, forme = 'lin') { return addAuto(p, name, { type: 'canal', id: ch.id, k }, pts.map(([m, v]) => [(m - 1) * BAR, v]), forme); },
+    courbeMix(name, i, pts) { return addAuto(p, name, { type: 'mix', i, k: 'vol' }, pts.map(([m, v]) => [(m - 1) * BAR, v])); },
     reperes(l) { p.playlist.reperes = l.map(([m, name]) => ({ t: (m - 1) * BAR, name })); },
   };
   return c;
@@ -58,7 +59,7 @@ function sous(note, degres, racine, gamme) {
 /** accords tenus : une liste de notes par tranche de `len` pas */
 const accords = (liste, len, v = 0.7) => liste.flatMap((a, i) => a.map((k) => [i * len, len - 0.2, k, v]));
 /** kicks : suite de [pas, demi-tons]… ; chaque kick dure jusqu'au suivant */
-const kicks = (liste, fin, part = 0.94) => liste.map(([s, dt = 0, v = 1], i) => [s, ((liste[i + 1]?.[0] ?? fin) - s) * part, 60 + dt, v]);
+const kicks = (liste, fin, part = 0.96) => liste.map(([s, dt = 0, v = 1], i) => [s, ((liste[i + 1]?.[0] ?? fin) - s) * part, 60 + dt, v]);
 /** roulement : un coup tous les `ecart` pas de `de` à `a`, de plus en plus fort et aigu */
 const roulement = (de, a, ecart, [v0, v1], [k0, k1]) => Array.from({ length: Math.round((a - de) / ecart) }, (_, i, n = Math.round((a - de) / ecart)) => [de + i * ecart, ecart * 0.9, Math.round(k0 + ((k1 - k0) * i) / n), v0 + ((v1 - v0) * i) / n]);
 
@@ -69,27 +70,28 @@ export function modeCalme() {
   const G = 7, mineur = SCALES.minor.iv;
 
   // --- sons
-  const kick = c.son('kick-uptempo-sale', 'Kick', 1, { end: 49, sub: 0.7, drive2: 13, vol: -4 });
-  const piep = c.son('kick-piep', 'Kick piep', 2, { end: 196 });
-  const clap = c.son('clap-hardcore', 'Clap', 3), snare = c.son('snare', 'Caisse claire', 3, { decay: 160, tone: 1.1 });
-  const hat = c.son('hat', 'Charley', 4), ohat = c.son('ohat', 'Charley ouvert', 4, { decay: 150 }), ride = c.son('ride', 'Ride', 4, { decay: 260 });
+  const kick = c.son('kick-uptempo-gras', 'Kick', 1, { end: 49, gate: 1 });
+  const sale = c.son('kick-uptempo-sale', 'Kick sale', 1, { end: 49, sub: 0.7, drive2: 13, gate: 1, vol: -1.5 });
+  const piep = c.son('kick-piep', 'Kick piep', 2, { end: 196, vol: -2 });
+  const clap = c.son('clap-hardcore', 'Clap', 3, { vol: 2 }), snare = c.son('snare', 'Caisse claire', 3, { decay: 160, tone: 1.1, vol: -8 });
+  const hat = c.son('hat', 'Charley', 4, { vol: -3 }), ohat = c.son('ohat', 'Charley ouvert', 4, { decay: 150, vol: -2 }), ride = c.son('ride', 'Ride', 4, { decay: 260, vol: -5 });
   const cri = c.son('screech-cri', 'Screech', 5);
-  const lead = c.son('supersaw', 'Lead', 6, { det: 0.5, drive: 0.15, cut: 11000, fkey: 0.3 }), leadBas = c.son('raw-lead', 'Lead (corps)', 6, { oct: -1, vol: -17, cut: 3500 });
-  const nappe = c.son('pad', 'Nappe', 7, { vol: -13 });
+  const lead = c.son('supersaw', 'Lead', 6, { det: 0.5, drive: 0.15, cut: 13000, fkey: 0.3, vol: 2 }), leadBas = c.son('raw-lead', 'Lead (corps)', 6, { oct: 0, vol: -3, cut: 4500 });
+  const nappe = c.son('pad', 'Nappe', 7, { vol: -7 });
   const corde = c.son('pluck', 'Corde pincée', 8, { cut: 900, fenv: 4, fd: 260, d: 420, r: 350 });
   const souffle = c.son('montee', 'Souffle', 9), sirene = c.son('supersaw', 'Sirène', 9, { uni: 3, vol: -20, lfo_rate: 6, lfo_pitch: 0.4 });
-  const crash = c.son('crash', 'Crash', 10), boum = c.son('kick-808', 'Boum', 10, { end: 49, start: 240, decay: 1800, vol: -7 }), zap = c.son('zap', 'Zap', 10);
+  const crash = c.son('crash', 'Crash', 10, { vol: -4 }), boum = c.son('kick-808', 'Boum', 10, { end: 49, start: 240, decay: 1800, vol: -7 }), zap = c.son('zap', 'Zap', 10);
   const sub = c.son('sub', 'Basse du break', 11, { w1: 3, cut: 500, oct: 0, r: 200 });
-  const choeur = c.son('supersaw', 'Chœur', 12, { det: 0.25, spread: 1, a: 250, r: 700, lfo_rate: 5, lfo_pitch: 0.12, cut: 6000, vol: -12 });
+  const choeur = c.son('supersaw', 'Chœur', 12, { det: 0.25, spread: 1, a: 250, r: 700, lfo_rate: 5, lfo_pitch: 0.12, cut: 7000, vol: -7 });
 
   // --- mixage
-  c.piste(1, 'Kick', 0.84, ['eq', { low: 1.5, mid: -1.5, freq: 300, high: 1 }], ['limiter', { ceil: -1, gain: 2, rel: 30 }]);
+  const [mur] = c.piste(1, 'Kick', 0.78, ['filter', { type: 0, cut: 20000, res: 0.1 }], ['eq', { low: 1.5, mid: -2, freq: 900, high: 2 }], ['limiter', { ceil: -1, gain: 2, rel: 30 }]);
   c.piste(2, 'Kick piep', 0.74, ['dist', { drive: 6, type: 0, tone: 9000, out: -3, hq: 1 }], ['reverb', { size: 0.3, mix: 0.08 }]);
-  c.piste(3, 'Clap', 0.78, ['dist', { drive: 9, type: 0, tone: 11000, out: -5, hq: 1 }], ['eq', { low: -14, mid: 2, freq: 1800, high: 2 }], ['reverb', { size: 0.35, mix: 0.14 }]);
+  c.piste(3, 'Clap', 0.78, ['dist', { drive: 9, type: 0, tone: 11000, out: -1, hq: 1 }], ['eq', { low: -14, mid: 3, freq: 1800, high: 4 }], ['reverb', { size: 0.35, mix: 0.14 }]);
   c.piste(4, 'Charleys', 0.76, ['eq', { low: -18, mid: 0, high: 2 }], ['pump', { src: 1, depth: 0.5, time: 120 }]);
-  const [voix] = c.piste(5, 'Screech', 0.76, ['vowel', { vowel: 0, q: 0.45, mix: 0.75, time: 4, move: 2 }], ['dist', { drive: 18, type: 0, tone: 8500, out: -9, hq: 1 }], ['eq', { low: -18, mid: 2, freq: 1700 }],
+  const [voix] = c.piste(5, 'Screech', 0.76, ['vowel', { vowel: 0, q: 0.45, mix: 0.75, time: 4, move: 2 }], ['dist', { drive: 18, type: 0, tone: 9500, out: -2, hq: 1 }], ['eq', { low: -18, mid: 2, freq: 2200, high: 4 }],
     ['pump', { src: 1, depth: 0.75, time: 170, curve: 1.2 }], ['delay', { time: 3, fb: 0.28, mix: 0.16, pp: 1 }], ['reverb', { size: 0.55, mix: 0.14 }]);
-  const [fLead, , pLead] = c.piste(6, 'Lead', 0.8, ['filter', { type: 0, cut: 18000, res: 0.15 }], ['eq', { low: -12, mid: -2, freq: 450, high: 3 }],
+  const [fLead, , pLead] = c.piste(6, 'Lead', 0.9, ['filter', { type: 0, cut: 18000, res: 0.15 }], ['eq', { low: -12, mid: -2, freq: 450, high: 3 }],
     ['pump', { src: 1, depth: 0.7, time: 200, curve: 1.3 }], ['delay', { time: 3, fb: 0.3, mix: 0.16 }], ['reverb', { size: 0.75, mix: 0.24 }]);
   const [fNappe] = c.piste(7, 'Nappe', 0.78, ['filter', { type: 0, cut: 1200, res: 0.1 }], ['eq', { low: -10, mid: -2, freq: 350 }], ['pump', { src: 1, depth: 0.8, time: 230 }], ['reverb', { size: 0.85, mix: 0.35 }]);
   const [fCorde] = c.piste(8, 'Corde', 0.82, ['filter', { type: 0, cut: 6000, res: 0.2 }], ['eq', { low: -10 }], ['delay', { time: 3, fb: 0.42, mix: 0.3, pp: 1 }], ['reverb', { size: 0.8, mix: 0.3 }]);
@@ -97,7 +99,7 @@ export function modeCalme() {
   c.piste(10, 'Impacts', 0.8, ['reverb', { size: 0.8, mix: 0.22 }]);
   c.piste(11, 'Basse', 0.78, ['dist', { drive: 6, type: 0, tone: 1500, out: -4, hq: 1 }], ['pump', { src: 1, depth: 1, time: 260 }]);
   c.piste(12, 'Chœur', 0.8, ['vowel', { vowel: 0.2, q: 0.35, mix: 0.7, time: 64, move: 0.9 }], ['eq', { low: -14, mid: 0, high: 2 }], ['pump', { src: 1, depth: 0.7, time: 220 }], ['reverb', { size: 0.9, mix: 0.4 }]);
-  const [fMaster] = c.piste(0, 'Master', 0.8, ['filter', { type: 1, cut: 25, res: 0, mix: 0 }], ['eq', { low: 0, mid: 0, high: 1 }], ['limiter', { ceil: -0.8, gain: 4, rel: 60 }]);
+  const [fMaster] = c.piste(0, 'Master', 0.8, ['filter', { type: 1, cut: 25, res: 0, mix: 0 }], ['eq', { low: 0, mid: 0, high: 1.5 }], ['dist', { drive: 2, type: 0, tone: 20000, out: -0.5, hq: 1 }], ['limiter', { ceil: -1.2, gain: 1, rel: 60 }]);
 
   // --- mélodie (8 mesures) : Solm · Mib · Sib · Fa, puis Solm · Mib · Dom · Ré
   const melA = [[0, 6, 'D6'], [6, 4, 'A#5'], [10, 6, 'G5'], [16, 6, 'A5'], [22, 4, 'A#5'], [26, 6, 'D6'], [32, 6, 'D#6'], [38, 4, 'D6'], [42, 6, 'A#5'], [48, 10, 'G5'], [58, 6, 'A#5']];
@@ -140,8 +142,8 @@ export function modeCalme() {
   const galop = (d) => [[0, d], [4, d], [7, d], [8, d], [12, d], [14, d]];
   const rafale = (d) => [[0, d], [4, d], ...Array.from({ length: 6 }, (_, i) => [8 + i * T, d + (i % 2 ? 12 : 0)])];
   const enMesures = (l) => l.flatMap((m, i) => m.map(([s, d]) => [s + i * 16, d]));
-  const furie1 = c.motif('Kick furie 1', 8, [kick, kicks(enMesures([galop(0), galop(0), galop(-4), rafale(-4), galop(3), galop(3), galop(-2), rafale(-2)]), 128)]);
-  const furie2 = c.motif('Kick furie 2', 8, [kick, kicks(enMesures([galop(0), galop(0), galop(-4), rafale(-4), galop(5), galop(5), rafale(7), Array.from({ length: 12 }, (_, i) => [i * T, 7 - (i % 3) * 2])]), 128)]);
+  const furie1 = c.motif('Kick furie 1', 8, [sale, kicks(enMesures([galop(0), galop(0), galop(-4), rafale(-4), galop(3), galop(3), galop(-2), rafale(-2)]), 128)]);
+  const furie2 = c.motif('Kick furie 2', 8, [sale, kicks(enMesures([galop(0), galop(0), galop(-4), rafale(-4), galop(5), galop(5), rafale(7), Array.from({ length: 12 }, (_, i) => [i * T, 7 - (i % 3) * 2])]), 128)]);
   // casse : le kick grave pose la question, le kick piep répond
   const casse = c.motif('Casse · grave', 4, [kick, kicks([[0, 0], [4, 0], [8, 0]], 12).concat(kicks([[16, 0], [20, 0], [22, 0], [24, 0]], 28), kicks([[32, -4], [36, -4], [40, -4]], 44), kicks([[48, -2], [52, -2], [56, -2], [58, 0], [60, 2], [62, 3]], 64))]);
   const cassePiep = c.motif('Casse · piep', 4, [piep, [[12, 1.7, 'G5'], [14, 1.7, 'A#5'], [28, 1.2, 'D6'], [29.33, 1.2, 'C6'], [30.67, 1.2, 'A#5'], [44, 1.7, 'D#6'], [46, 1.7, 'D6']].map(([s, l, k]) => [s, l, parseNote(k) - 7, 1])]);
@@ -158,7 +160,7 @@ export function modeCalme() {
   // --- screech : il se glisse entre les kicks
   const riff = [[2, 2, 'G5'], [6, 1, 'G5'], [7, 1, 'A#5'], [10, 2, 'G5'], [14, 2, 'F#5'], [18, 2, 'G5'], [22, 2, 'A#5'], [26, 1, 'C6'], [27, 1, 'C#6'], [28, 4, 'D6', 1]];
   const riffFin = [[2, 2, 'A#5'], [6, 1, 'A#5'], [7, 1, 'C6'], [10, 2, 'A#5'], [14, 2, 'A5'], [16, 6, 'C6', 1], [22, 2, 'A5'], [24, 2, 'F5'], [26, 2, 'A5'], [28, 4, 'G5', 1]];
-  const cris1 = c.motif('Screech · riff', 8, [cri, [...riff, ...decale(riff, 32, -4 + 12 - 12).map(([s, l, k, v]) => [s, l, k - (k % 12 === 6 ? 1 : 0), v]), ...decale(riffFin, 64), ...decale(riff, 96)]]);
+  const cris1 = c.motif('Screech · riff', 8, [cri, [...riff, ...decale(riff, 32, -4).map(([s, l, k, v]) => [s, l, [6, 8].includes(k % 12) ? k - 1 : k, v]), ...decale(riffFin, 64), ...decale(riff, 96)]]);
   const cris2 = c.motif('Screech · réponse', 8, [cri, [...riff, ...decale(riffFin, 32), [66, 2, 'C6'], [70, 2, 'C6'], [74, 2, 'D#6'], [78, 2, 'D6'], [80, 12, 'G6', 1], [92, 4, 'F6'], [96, 14, 'F#6', 1], [112, 6, 'D6'], [118, 4, 'A5'], [122, 6, 'F#5', 1]]]);
   const appel = c.motif('Screech · appel', 4, [cri, [[48, 6, 'D6', 0.8], [54, 4, 'A#5', 0.8], [58, 6, 'G5', 0.9]]]);
 
@@ -194,10 +196,15 @@ export function modeCalme() {
   c.pose(li, zaps, [16, 16], [48, 48], [80, 80], [112, 112], [152, 152]);
 
   // --- ce qui bouge
+  // l'intro et la fin s'entendent « à travers le mur » : le filtre du kick s'ouvre puis se referme
+  c.courbe('Kick derrière le mur', mur, 'cut', [[1, 170], [8, 260], [9, 420], [15, 2200], [16.9, 5000], [17, 20000], [169, 20000], [173, 5000], [177, 900], [184, 160]]);
+  c.courbeMix('Kick : volume', 1, [[1, 0.42], [9, 0.5], [16.9, 0.62], [17, 0.68], [33, 0.7], [63, 0.78], [169, 0.78], [170, 0.68], [177, 0.6], [184.9, 0.42]]);
   c.courbe('Nappe qui s\'ouvre', fNappe, 'cut', [[33, 350], [49, 2200], [62, 9000], [65, 5000], [113, 800], [134, 9000], [153, 6000]]);
   c.courbe('Corde qui s\'ouvre', fCorde, 'cut', [[33, 700], [41, 2500], [48, 9000], [113, 1500], [121, 9000]]);
   c.courbe('Lead qui s\'ouvre', fLead, 'cut', [[49, 700], [57, 3000], [62, 18000], [121, 1800], [133, 18000]]);
-  c.courbe('Lead : pompe', pLead, 'depth', [[1, 0.7], [65, 0.7]]);
+  c.courbe('Lead : pompe', pLead, 'depth', [[1, 0.6], [81, 0.55], [113, 0.6], [153, 0.55]]);
+  c.courbeMix('Lead plus fort dans les drops', 6, [[49, 0.56], [81, 0.56], [81, 0.95], [113, 0.95], [113, 0.5], [134, 0.6], [153, 0.6], [153, 0.98]]);
+  c.courbeMix('Chœur en retrait dans le drop', 12, [[41, 0.66], [153, 0.66], [153, 0.8]]);
   c.courbe('La bouche du screech', voix, 'move', [[1, 1], [65, 2], [73, 3], [81, 1.5], [137, 2.5], [145, 3.8], [153, 2]]);
   c.courbe('Grave retiré avant le drop', fMaster, 'cut', [[57, 25], [64.9, 420], [65, 25], [129, 25], [136.9, 420], [137, 25]]);
   c.courbe('Grave retiré : dosage', fMaster, 'mix', [[56.9, 0], [57, 1], [64.99, 1], [65, 0], [128.9, 0], [129, 1], [136.99, 1], [137, 0]]);

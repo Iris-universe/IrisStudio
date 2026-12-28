@@ -137,6 +137,15 @@ export class Playlist {
       if (b % every === 0) { g.fillStyle = b % 4 === 0 ? '#e3e7ee' : '#8a94a3'; g.fillText(String(b + 1), x + 3, 16); }
       g.fillStyle = '#3a4250'; g.fillRect(x, b % 4 === 0 ? 4 : 14, 1, RH);
     }
+    // repères : le nom des parties (intro, drop…)
+    for (const r of p.playlist.reperes || []) {
+      const x = this.tx(r.t); if (x < HW - 1 || x > W) continue;
+      g.font = 'bold 11px Segoe UI';
+      const w = g.measureText(r.name).width + 10;
+      g.fillStyle = 'rgba(127,214,255,.35)'; g.fillRect(x, RH, 1, H);
+      g.fillStyle = '#7fd6ff'; g.fillRect(x, 0, w, RH);
+      g.fillStyle = '#10141a'; g.fillText(r.name, x + 5, 16);
+    }
     // fin du morceau
     const end = p.playlist.clips.reduce((a, c) => Math.max(a, c.start + c.len), 0);
     if (end > 0) { const x = this.tx(Math.ceil(end / BAR) * BAR); if (x > HW) { g.fillStyle = '#ff4d4d'; g.fillRect(x, 0, 2, RH); } }

@@ -184,6 +184,8 @@ export const PRESETS = [
     params: { start: 2600, pdec: 10, end: 55, hold: 30, decay: 650, tail: 0.55, click: 0.5, shape: 0.35, drive: 40, dtype: 2, tone: 9000, vol: -6 } },
   { id: 'kick-uptempo-sale', cat: 'Kicks', name: 'Kick uptempo sale', type: 'kick', color: C.kick, desc: 'Deux distorsions avec une résonance entre les deux et un sub propre dessous : longue queue qui racle (200-230 BPM).',
     params: { start: 3000, pdec: 9, end: 49, hold: 40, decay: 700, tail: 0.7, click: 0.6, shape: 0.25, drive: 22, dtype: 0, bump: 14, bumpf: 420, drive2: 16, dtype2: 2, sub: 0.35, tone: 9000, vol: -6 } },
+  { id: 'kick-uptempo-gras', cat: 'Kicks', name: 'Kick uptempo gras', type: 'kick', color: C.kick, desc: 'Deux distorsions, corps bas et rauque (150-500 Hz) : laisse la place à une mélodie au-dessus.',
+    params: { start: 3000, pdec: 9, end: 49, hold: 40, decay: 500, tail: 0.6, click: 0.6, shape: 0.25, drive: 16, dtype: 3, bump: 18, bumpf: 240, drive2: 11, dtype2: 0, sub: 0.6, tone: 9000, vol: -5 } },
   { id: 'kick-piep', cat: 'Kicks', name: 'Kick « piep »', type: 'kick', color: C.kick, desc: 'Kick dont la queue siffle dans l\'aigu : à jouer en mélodie dans le piano roll.',
     params: { start: 3600, pdec: 14, end: 196, hold: 60, decay: 600, tail: 0.6, click: 0.5, shape: 0.6, drive: 24, dtype: 1, bump: 18, bumpf: 1500, drive2: 14, dtype2: 2, sub: 0, tone: 8500, gate: 1, vol: -9 } },
   { id: 'kick-gabber', cat: 'Kicks', name: 'Kick gabber', type: 'kick', color: C.kick, desc: 'Early hardcore / gabber des années 90 : kick saturé, bourdonnant.',
