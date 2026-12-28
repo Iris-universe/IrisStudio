@@ -9,6 +9,8 @@ pub const COMP: u8 = 3;
 pub const DELAY: u8 = 4;
 pub const REVERB: u8 = 5;
 pub const LIMIT: u8 = 6;
+pub const PUMP: u8 = 7;
+pub const VOWEL: u8 = 8;
 
 pub fn kind_of(s: &str) -> Option<u8> {
     Some(match s {
@@ -19,6 +21,8 @@ pub fn kind_of(s: &str) -> Option<u8> {
         "delay" => DELAY,
         "reverb" => REVERB,
         "limiter" => LIMIT,
+        "pump" => PUMP,
+        "vowel" => VOWEL,
         _ => return None,
     })
 }
@@ -26,7 +30,18 @@ pub fn kind_of(s: &str) -> Option<u8> {
 pub struct Ctx {
     pub sr: f32,
     pub bpm: f32,
+    /// pistes dont un instrument vient de démarrer une note à cet échantillon (bit i = piste i)
+    pub hits: u16,
 }
+
+/// formants (Hz) des voyelles a, é, i, o, ou et leur niveau
+const VOIX: [[(f32, f32); 3]; 5] = [
+    [(800.0, 1.0), (1200.0, 0.8), (2700.0, 0.5)],
+    [(420.0, 1.0), (2000.0, 0.7), (2700.0, 0.5)],
+    [(300.0, 1.0), (2300.0, 0.7), (3100.0, 0.6)],
+    [(500.0, 1.0), (850.0, 0.8), (2600.0, 0.3)],
+    [(330.0, 1.0), (720.0, 0.6), (2400.0, 0.2)],
+];
 
 #[derive(Default)]
 pub struct Freeverb {
@@ -83,6 +98,12 @@ pub struct State {
     fb_hp: [OnePole; 2],
     rv: Vec<Freeverb>,
     dsmooth: Smooth,
+    sur4: [Sur4; 2],
+    form: [Svf; 6],
+    phase: f32,
+    /// coefficients recalculés seulement quand un réglage change
+    c: [f32; 4],
+    n: u32,
 }
 
 pub struct Fx {
@@ -98,7 +119,7 @@ pub struct Fx {
 impl Fx {
     /// `alloc` = false : pas de tampons (l'état sera repris de l'effet déjà en place dans le fil audio)
     pub fn new(id: u32, kind: u8, on: bool, p: [f32; 8], sr: f32, alloc: bool) -> Fx {
-        let mut st = State { gain: 1.0, ..Default::default() };
+        let mut st = State { gain: 1.0, env: if kind == PUMP { 1e6 } else { 0.0 }, ..Default::default() };
         if alloc {
             match kind {
                 DELAY => {
@@ -120,6 +141,12 @@ impl Fx {
             _ => true,
         }
     }
+    /// rattrape `n` échantillons de silence non calculés (l'arrondi du delay dépend de sa position)
+    pub fn saute(&mut self, n: usize) {
+        if self.on && !self.st.buf_l.is_empty() {
+            self.st.w = (self.st.w + n) % self.st.buf_l.len();
+        }
+    }
     pub fn mark_dirty(&mut self) {
         self.last = [f32::NAN; 8];
     }
@@ -139,6 +166,13 @@ impl Fx {
                     self.st.bq[c * 3 + 2].set(BqKind::HighShelf, 7000.0, 0.7, p[3], sr);
                 }
             }
+            DIST => self.st.c = [db(p[0]), db(p[4]), 0.0, 0.0],
+            COMP => {
+                let k = |t: f32| 1.0 - (-1.0 / (t.max(0.1) * 0.001 * sr)).exp();
+                self.st.c = [k(p[2]), k(p[3]), 0.0, 0.0];
+            }
+            LIMIT => self.st.c = [db(p[2]), db(p[0].min(0.0)), 1.0 - (-1.0 / (p[1].max(1.0) * 0.001 * sr)).exp(), 0.0],
+            PUMP => self.st.c = [1.0 - (-1.0 / (0.0015 * sr)).exp(), 0.0, 0.0, 0.0],
             _ => {}
         }
     }
@@ -175,9 +209,15 @@ impl Fx {
                 (l + (yl - l) * m, r + (yr - r) * m)
             }
             DIST => {
-                let g = db(p[0]);
+                let g = st.c[0];
                 let k = p[1] as u8;
-                let out = db(p[4]);
+                let out = st.c[1];
+                if p[5] > 0.5 {
+                    let m = p[3];
+                    let yl = st.sur4[0].run(l, sr, |x| x + (shape(k, x * g) - x) * m);
+                    let yr = st.sur4[1].run(r, sr, |x| x + (shape(k, x * g) - x) * m);
+                    return (st.tone[0].lp(yl, p[2], sr) * out, st.tone[1].lp(yr, p[2], sr) * out);
+                }
                 let yl = st.tone[0].lp(shape(k, l * g), p[2], sr);
                 let yr = st.tone[1].lp(shape(k, r * g), p[2], sr);
                 let m = p[3];
@@ -188,8 +228,7 @@ impl Fx {
                 let xd = to_db(x);
                 let over = (xd - p[0]).max(0.0);
                 let red = over - over / p[1].max(1.0);
-                let tc = if red > st.env { p[2] } else { p[3] };
-                let k = 1.0 - (-1.0 / (tc.max(0.1) * 0.001 * sr)).exp();
+                let k = if red > st.env { st.c[0] } else { st.c[1] };
                 st.env += (red - st.env) * k;
                 let g = db(-st.env + p[4]);
                 (l * g, r * g)
@@ -234,18 +273,58 @@ impl Fx {
                 (l * (1.0 - m * 0.5) + wl * m * 3.0, r * (1.0 - m * 0.5) + wr * m * 3.0)
             }
             LIMIT => {
-                let g_in = db(p[2]);
-                let ceil = db(p[0].min(0.0));
+                let g_in = st.c[0];
+                let ceil = st.c[1];
                 let (l, r) = (l * g_in, r * g_in);
                 let x = l.abs().max(r.abs());
                 let target = if x > ceil { ceil / x } else { 1.0 };
                 if target < st.gain {
                     st.gain = target;
                 } else {
-                    let k = 1.0 - (-1.0 / (p[1].max(1.0) * 0.001 * sr)).exp();
+                    let k = st.c[2];
                     st.gain += (target - st.gain) * k;
                 }
                 ((l * st.gain).clamp(-ceil, ceil), (r * st.gain).clamp(-ceil, ceil))
+            }
+            PUMP => {
+                // le volume plonge à chaque note de la piste choisie, puis remonte (st.env = temps depuis la note)
+                if cx.hits >> (p[0] as u32).min(15) & 1 == 1 {
+                    st.env = 0.0;
+                }
+                let x = (st.env / (p[2].max(5.0) * 0.001)).min(1.0);
+                st.env += 1.0 / sr;
+                let monte = x.powf(p[3].clamp(0.2, 6.0));
+                let g = st.dsmooth.run(1.0 - p[1].clamp(0.0, 1.0) * (1.0 - monte), st.c[0]);
+                (l * g, r * g)
+            }
+            VOWEL => {
+                // trois résonances placées comme celles d'une bouche ; la voyelle peut aller et venir en rythme
+                let mut v = p[0];
+                if p[4] > 0.01 {
+                    let pas = 60.0 / cx.bpm.max(20.0) / 4.0;
+                    st.phase = (st.phase + 1.0 / (p[3].max(0.25) * pas * sr)) % 1.0;
+                    v += p[4] * (0.5 - 0.5 * (st.phase * TAU).cos());
+                }
+                let v = st.dsmooth.run(v.clamp(0.0, 4.0), 0.004);
+                // la bouche bouge lentement : ses résonances sont replacées tous les 16 échantillons
+                if st.n % 16 == 0 {
+                    st.gain = v;
+                }
+                st.n = st.n.wrapping_add(1);
+                let v = st.gain;
+                let (i, f) = ((v as usize).min(3), v - (v as usize).min(3) as f32);
+                let q = 0.72 + 0.25 * p[1].clamp(0.0, 1.0);
+                let k = 2.0 - 1.96 * q;
+                let (mut yl, mut yr) = (0.0, 0.0);
+                for n in 0..3 {
+                    let (a, b) = (VOIX[i][n], VOIX[i + 1][n]);
+                    let fc = a.0 * (b.0 / a.0).powf(f);
+                    let g = (a.1 + (b.1 - a.1) * f) * k * 2.2;
+                    yl += st.form[n].run(l, fc, q, sr).1 * g;
+                    yr += st.form[n + 3].run(r, fc, q, sr).1 * g;
+                }
+                let m = p[2];
+                (l + (yl - l) * m, r + (yr - r) * m)
             }
             _ => (l, r),
         }

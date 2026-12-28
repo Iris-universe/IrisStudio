@@ -131,12 +131,21 @@ impl Biquad {
 pub struct Svf {
     ic1: f32,
     ic2: f32,
+    // coefficient gardé tant que la coupure ne bouge pas (tan coûte cher)
+    fc: f32,
+    sr: f32,
+    g: f32,
 }
 impl Svf {
     /// renvoie (passe-bas, passe-bande, passe-haut) ; res 0..1
     #[inline]
     pub fn run(&mut self, x: f32, fc: f32, res: f32, sr: f32) -> (f32, f32, f32) {
-        let g = (PI * fc.clamp(15.0, sr * 0.45) / sr).tan();
+        if fc != self.fc || sr != self.sr {
+            self.fc = fc;
+            self.sr = sr;
+            self.g = (PI * fc.clamp(15.0, sr * 0.45) / sr).tan();
+        }
+        let g = self.g;
         let k = 2.0 - 1.96 * res.clamp(0.0, 1.0);
         let a1 = 1.0 / (1.0 + g * (g + k));
         let a2 = g * a1;
@@ -158,12 +167,19 @@ impl Svf {
 #[derive(Clone, Copy, Default)]
 pub struct OnePole {
     z: f32,
+    fc: f32,
+    sr: f32,
+    a: f32,
 }
 impl OnePole {
     #[inline]
     pub fn lp(&mut self, x: f32, fc: f32, sr: f32) -> f32 {
-        let a = 1.0 - (-TAU * fc / sr).exp();
-        self.z += a * (x - self.z);
+        if fc != self.fc || sr != self.sr {
+            self.fc = fc;
+            self.sr = sr;
+            self.a = 1.0 - (-TAU * fc / sr).exp();
+        }
+        self.z += self.a * (x - self.z);
         self.z
     }
     #[inline]
@@ -186,8 +202,20 @@ pub enum Stage {
 pub struct Adsr {
     pub stage: Stage,
     pub v: f32,
+    t: f32,
+    k: f32,
 }
 impl Adsr {
+    /// coefficient d'approche pour une durée `t` (gardé tant que la durée ne change pas)
+    #[inline]
+    fn coef(&mut self, t: f32, sr: f32) -> f32 {
+        let t = t.max(0.001) * sr;
+        if t != self.t {
+            self.t = t;
+            self.k = 1.0 - (-6.9 / t).exp();
+        }
+        self.k
+    }
     pub fn gate_on(&mut self) {
         self.stage = Stage::Attack;
     }
@@ -209,7 +237,7 @@ impl Adsr {
                 }
             }
             Stage::Decay => {
-                let k = 1.0 - (-6.9 / (d.max(0.001) * sr)).exp();
+                let k = self.coef(d, sr);
                 self.v += (s - self.v) * k;
                 if (self.v - s).abs() < 1e-4 {
                     self.v = s;
@@ -223,7 +251,7 @@ impl Adsr {
                 }
             }
             Stage::Release => {
-                let k = 1.0 - (-6.9 / (r.max(0.001) * sr)).exp();
+                let k = self.coef(r, sr);
                 self.v -= self.v * k;
                 if self.v < 1e-4 {
                     self.v = 0.0;
@@ -301,6 +329,46 @@ pub fn shape(kind: u8, x: f32) -> f32 {
             let steps = 12.0;
             ((x.clamp(-1.0, 1.0) * steps).round() / steps).clamp(-1.0, 1.0)
         }
+    }
+}
+
+/// passe-bas raide (Butterworth d'ordre 6) pour descendre d'un calcul fait à 4× la fréquence
+#[derive(Clone, Copy, Default)]
+pub struct Raide {
+    bq: [Biquad; 3],
+    sr: f32,
+}
+impl Raide {
+    /// `sr` = fréquence de sortie ; appelé 4 fois par échantillon de sortie
+    #[inline]
+    pub fn run(&mut self, x: f32, sr: f32) -> f32 {
+        if self.sr != sr {
+            self.sr = sr;
+            for (b, q) in self.bq.iter_mut().zip([0.5176, 0.7071, 1.9319]) {
+                b.set(BqKind::Lp, sr * 0.4, q, 0.0, sr * 4.0);
+            }
+        }
+        let a = self.bq[0].run(x);
+        let b = self.bq[1].run(a);
+        self.bq[2].run(b)
+    }
+}
+/// applique `f` à 4× la fréquence : les harmoniques trop aiguës d'une saturation sont filtrées
+/// au lieu de se replier en sons parasites
+#[derive(Clone, Copy, Default)]
+pub struct Sur4 {
+    monte: Raide,
+    descend: Raide,
+}
+impl Sur4 {
+    #[inline]
+    pub fn run(&mut self, x: f32, sr: f32, f: impl Fn(f32) -> f32) -> f32 {
+        let mut y = 0.0;
+        for i in 0..4 {
+            let u = self.monte.run(if i == 0 { x * 4.0 } else { 0.0 }, sr);
+            y = self.descend.run(f(u), sr);
+        }
+        y
     }
 }
 

@@ -23,6 +23,12 @@ pub struct KickP {
     pub dtype: u8,
     pub tone: f32, // Hz (passe-bas après saturation)
     pub vol: f32,
+    pub drive2: f32, // 2e étage : gain linéaire (≤ 1 = éteint, kick simple)
+    pub dtype2: u8,
+    pub bump: f32,  // dB : résonance entre les deux étages (le « corps » de la queue)
+    pub bumpf: f32, // Hz
+    pub sub: f32,   // 0..1 : sinus propre ajouté sous la distorsion
+    pub gate: bool, // le kick s'arrête à la fin de la note
 }
 #[derive(Clone)]
 pub struct DrumP {
@@ -98,6 +104,8 @@ pub struct KickV {
     lp2: OnePole,
     hp: OnePole,
     chp: OnePole,
+    reso: Biquad,
+    raide: Raide,
 }
 pub struct DrumV {
     t: f32,
@@ -169,7 +177,7 @@ impl Voice {
         self.rng = Rng::new(0x9E37_79B9 ^ (key as u32 * 7919) ^ (self.age as u32));
         self.age = 0;
         self.st = match inst {
-            Inst::Kick(_) => VState::Kick(KickV { t: 0.0, ph: 0.0, lp1: OnePole::default(), lp2: OnePole::default(), hp: OnePole::default(), chp: OnePole::default() }),
+            Inst::Kick(_) => VState::Kick(KickV { t: 0.0, ph: 0.0, lp1: OnePole::default(), lp2: OnePole::default(), hp: OnePole::default(), chp: OnePole::default(), reso: Biquad::default(), raide: Raide::default() }),
             Inst::Drum(p) => {
                 let tone = p.tone * 2f32.powf((key as f32 - 60.0) / 12.0);
                 let mut bq1 = Biquad::default();
@@ -288,8 +296,44 @@ impl Voice {
         let (l, r, done) = match (&mut self.st, inst) {
             (VState::Kick(v), Inst::Kick(p)) => {
                 let t = v.t;
-                v.t += dt;
                 let ratio = 2f32.powf((self.key as f32 - 60.0) / 12.0);
+                if p.gate && self.released && self.choke >= 1.0 {
+                    self.choke = 0.999;
+                }
+                if p.drive2 > 1.0 {
+                    // deux étages de saturation avec une résonance entre les deux, calculés à 4×
+                    let (sr4, dt4) = (sr * 4.0, dt * 0.25);
+                    if t == 0.0 {
+                        v.reso.set(BqKind::Peak, p.bumpf, 1.1, p.bump, sr4);
+                    }
+                    let k = (t - p.hold).max(0.0) * 6.9;
+                    let amp = (1.0 - p.tail) * (-k / p.decay.max(0.005)).exp() + p.tail * (-k / (p.decay.max(0.005) * 3.5)).exp();
+                    let f = (p.end + (p.start - p.end) * (-t / p.pdec.max(0.001)).exp()) * ratio;
+                    let clic = p.click * (-t / 0.0025).exp();
+                    let g = 1.0 + p.shape * 10.0;
+                    let mut o = 0.0;
+                    for _ in 0..4 {
+                        v.t += dt4;
+                        v.ph += f * dt4;
+                        if v.ph >= 1.0 {
+                            v.ph -= 1.0;
+                        }
+                        let s = (v.ph * TAU).sin();
+                        let a = amp * (v.t / 0.001).min(1.0) * vel;
+                        let mut y = if p.shape > 0.01 { (s * g).tanh() / g.tanh() } else { s } * a;
+                        if p.click > 0.001 {
+                            y += v.chp.hp(self.rng.next() * clic * vel, 1800.0, sr4);
+                        }
+                        y = v.reso.run(shape(p.dtype, y * p.drive));
+                        y = shape(p.dtype2, y * p.drive2);
+                        y = v.lp2.lp(v.lp1.lp(y, p.tone, sr4), p.tone, sr4);
+                        o = v.raide.run(y + s * a * p.sub, sr);
+                    }
+                    let o = v.hp.hp(o, 22.0, sr) * p.vol;
+                    let done = t > p.hold + 0.01 && amp * p.drive.max(1.0) * p.drive2 < 0.0003;
+                    return self.finir(o, o, done, sr);
+                }
+                v.t += dt;
                 let f = (p.end + (p.start - p.end) * (-t / p.pdec.max(0.001)).exp()) * ratio;
                 v.ph += f * dt;
                 if v.ph >= 1.0 {
@@ -497,8 +541,12 @@ impl Voice {
             },
             _ => (0.0, 0.0, true),
         };
-        let mut l = l;
-        let mut r = r;
+        self.finir(l, r, done, sr)
+    }
+
+    /// étouffement et fin de la voix
+    #[inline]
+    fn finir(&mut self, mut l: f32, mut r: f32, done: bool, sr: f32) -> (f32, f32) {
         if self.choke < 1.0 {
             self.choke -= 1.0 / (0.004 * sr);
             if self.choke <= 0.0 {

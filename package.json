@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Sert seulement à lancer les scripts de outils/ avec node (l'appli n'en a pas besoin)"
+}
