@@ -1,7 +1,8 @@
 // node outils/essai-ui.cjs <démo> <dossier de vues> : ouvre la vraie interface dans Chromium avec un faux moteur,
+// (PLAYWRIGHT = dossier de playwright-core, CHROMIUM = le navigateur, si besoin)
 // charge la démo, passe par les quatre vues et vérifie que le projet envoyé au moteur est bien celui de la démo.
 const http = require('http'), fs = require('fs'), path = require('path');
-const { chromium } = require(process.env.PLAYWRIGHT || '/home/claude/outils/digitec/node_modules/playwright-core');
+const { chromium } = require(process.env.PLAYWRIGHT || 'playwright-core');
 const [id, sortie] = process.argv.slice(2);
 if (!sortie) { console.error('usage : node outils/essai-ui.cjs <démo> <dossier>'); process.exit(1); }
 const ui = path.join(__dirname, '../ui'), types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
