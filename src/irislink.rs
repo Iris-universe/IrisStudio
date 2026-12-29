@@ -47,6 +47,8 @@ fn tools() -> Value {
       { "name": "new_project", "description": "Nouveau projet (le projet actuel reste dans la sauvegarde automatique). template = id d'une démo (list_demos) ou vide.", "parameters": obj(json!({ "template": s }), json!([])) },
       { "name": "list_demos", "description": "Projets de démonstration (hardcore, uptempo, house, hip-hop, DnB…).", "parameters": obj(json!({}), json!([])) },
       { "name": "export_wav", "description": "Exporte le morceau (mode song) ou le motif (mode pattern) en WAV dans Musique\\IrisStudio.", "parameters": obj(json!({ "mode": s }), json!([])) },
+      { "name": "analyze_audio", "description": "Tonalité, tempo et suite d'accords (majeurs/mineurs, calés sur les temps) d'un fichier audio, avec la confiance de chaque réponse : dis ce qui est douteux au lieu de l'affirmer. path = chemin du fichier, ou channel = canal sampler ; bpm pour imposer le tempo ; pattern=true crée un motif avec les accords (from_bar = mesure de départ, bars = nombre de mesures).",
+        "parameters": obj(json!({ "path": s, "channel": any, "bpm": n, "pattern": b, "from_bar": n, "bars": n }), json!([])) },
       { "name": "undo", "description": "Annule la dernière modification.", "parameters": obj(json!({}), json!([])) },
       { "name": "list_lessons", "description": "Liste les cours (id, chapitre, titre, terminé ou non).", "parameters": obj(json!({}), json!([])) },
       { "name": "start_lesson", "description": "Ouvre un cours interactif dans le panneau « Apprendre ».", "parameters": obj(json!({ "id": s }), json!(["id"])) },

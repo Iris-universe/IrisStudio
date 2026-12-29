@@ -5,6 +5,7 @@
 mod audio;
 mod decode;
 mod export;
+mod harmonie;
 mod irislink;
 mod song;
 mod store;
@@ -128,6 +129,17 @@ async fn sample_info(app: AppHandle, path: String) -> Result<Value, String> {
         let k = (n / 200).max(1);
         let peaks: Vec<f32> = (0..200.min(n)).map(|i| s.l[i * k..((i + 1) * k).min(n)].iter().fold(0f32, |a, x| a.max(x.abs()))).collect();
         Ok(json!({ "dur": n as f64 / st.audio.sr, "peaks": peaks }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// tonalité et accords d'un fichier audio (lu à part : un long enregistrement ne reste pas en mémoire)
+#[tauri::command]
+async fn harmonie(path: String, bpm: Option<f64>) -> Result<harmonie::Harmonie, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = decode::decode_file(std::path::Path::new(&path)).map_err(|e| if e == "UNSUPPORTED" { "format audio non pris en charge".to_string() } else { e })?;
+        harmonie::analyse(&p.l, &p.r, p.sr, bpm.filter(|b| (40.0..=300.0).contains(b)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -358,7 +370,7 @@ fn main() {
         }))
         .manage(st)
         .invoke_handler(tauri::generate_handler![
-            subscribe, set_project, transport, note, master_volume, sample_pick, sample_info, project_save, project_open, project_read, autosave,
+            subscribe, set_project, transport, note, master_volume, sample_pick, sample_info, harmonie, project_save, project_open, project_read, autosave,
             autosave_load, export_wav, audio_outputs, audio_set, open_folder, open_external, iris_link::commands::assistant_ask, iris_link::commands::agent_reply, win_action, set_title
         ])
         .setup(|app| {

@@ -3,6 +3,7 @@
 import { addChannel, addPattern, addFx, setSteps, notesOf, STEP, BAR, N_INS, N_TRACKS } from './project.js';
 import { PRESETS, PARAMS, FX, defaults, presetById, parseNote, noteName, TYPE_LABEL } from './instruments.js';
 import { DEMOS } from './demos.js';
+import { motifAccords } from './harmonie.js';
 
 export function installAgent(app) {
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -206,6 +207,20 @@ export function installAgent(app) {
       const m = mode === 'pattern' ? 'pattern' : app.p.playlist.clips.length ? 'song' : 'pattern';
       const r = await app.exportWav(m, false);
       return r?.path ? { ok: true, fichier: r.path, duree_s: Math.round(r.dur) } : r || { error: 'Export annulé.' };
+    },
+    async analyze_audio({ path, channel, bpm, pattern, from_bar, bars }) {
+      const f = path || findCh(channel)?.sample;
+      if (!f) return { error: 'path, ou channel = un canal sampler avec un fichier.' };
+      let h;
+      try { h = await window.__TAURI__.core.invoke('harmonie', { path: f, bpm: bpm != null ? Number(bpm) : null }); } catch (e) { return { error: String(e) }; }
+      const t = h.tonalite;
+      const out = {
+        tonalite: t ? { nom: t.nom, confiance: r2(t.confiance), douteux: t.douteux, sinon: t.sinon } : null,
+        tempo_bpm: h.bpm, tempo_sur: h.bpm_sur, mesures_sures: h.mesure_sure, accordage_centiemes: h.accordage,
+        accords: h.accords.map((a) => ({ accord: a.racine == null ? null : a.nom, debut_s: r2(a.debut), mesure: Math.floor(a.temps / 4) + 1, temps: ((a.temps % 4) + 4) % 4 + 1, duree_temps: a.duree, confiance: r2(a.confiance), douteux: a.douteux })),
+      };
+      if (pattern) out.motif = motifAccords(app, h, f.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), Math.max(0, Math.round(Number(from_bar ?? 1)) - 1), Math.max(1, Math.min(16, Math.round(Number(bars ?? 8)))), false);
+      return out;
     },
     undo() { return { ok: app.store.undo() }; },
     list_lessons() { return app.learn.list(); },

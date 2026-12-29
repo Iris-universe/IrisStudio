@@ -237,3 +237,26 @@ kbd { font: 10px Consolas, monospace; color: var(--dim); border: 1px solid var(-
 .ctx hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .progress { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin-top: 10px; }
 .progress div { height: 100%; background: var(--acc); width: 0; transition: width .2s; }
+
+/* tonalité et accords d'un enregistrement */
+.harmonie { width: 598px; }
+.harmonie .fich, .harmonie .note { color: var(--dim); font-size: 12px; }
+.harmonie .haut { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 12px 0; }
+.harmonie .ton b { display: block; font-size: 24px; line-height: 1.2; }
+.harmonie .ton span { color: var(--dim); font-size: 12px; }
+.harmonie .ton.doute b, .harmonie .ton.doute span { color: var(--warn); }
+.harmonie .tp { display: flex; align-items: center; gap: 6px; color: var(--dim); }
+.harmonie .tp input { width: 74px; }
+.suite-ac { display: grid; grid-template-columns: 26px 1fr; gap: 4px 6px; max-height: 38vh; overflow-y: auto; margin-bottom: 8px; }
+.suite-ac .no { color: var(--dim2); font: 11px/34px Consolas, monospace; text-align: right; }
+.suite-ac .rg { display: grid; grid-template-columns: repeat(16, 1fr); height: 34px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--line2) 0 1px, var(--bg) 1px 25%); }
+.ac { display: flex; align-items: center; justify-content: center; margin: 2px 1px; min-width: 0; overflow: hidden; border-radius: 3px; background: #6a4a9c; font-weight: 600; white-space: nowrap; }
+.ac.suite { opacity: .55; }
+.ac.rien { background: none; color: var(--dim2); font-weight: 400; }
+.ac.doute, .harmonie .ech { background: repeating-linear-gradient(135deg, #4a3a5e 0 5px, #372f45 5px 10px); outline: 1px dashed var(--warn); outline-offset: -1px; color: var(--warn); }
+.harmonie .ech { display: inline-block; width: 16px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.harmonie .vers { margin-top: 14px; }
+.harmonie .vers input[type=number] { width: 56px; }
+.harmonie .vers label { display: block; margin-top: 6px; }
+.progress.cherche div { width: 30%; animation: cherche 1.2s ease-in-out infinite alternate; }
+@keyframes cherche { to { margin-left: 70%; } }

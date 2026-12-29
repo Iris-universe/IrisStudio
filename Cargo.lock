@@ -2015,6 +2015,7 @@ dependencies = [
  "rfd",
  "rtrb",
  "rubato",
+ "rustfft",
  "serde",
  "serde_json",
  "symphonia",
