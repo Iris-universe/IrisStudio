@@ -1,6 +1,7 @@
 // Panneau de droite : réglages de l'instrument sélectionné.
 import { PARAMS, PRESETS, TYPE_LABEL, defaults, presetById, isBlack, noteName } from './instruments.js';
 import { knob, esc } from './widgets.js';
+
 import { ouvrirHarmonie } from './harmonie.js';
 
 const invoke = (...a) => window.__TAURI__.core.invoke(...a);

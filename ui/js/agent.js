@@ -3,6 +3,7 @@
 import { addChannel, addPattern, addFx, setSteps, notesOf, STEP, BAR, N_INS, N_TRACKS } from './project.js';
 import { PRESETS, PARAMS, FX, defaults, presetById, parseNote, noteName, TYPE_LABEL } from './instruments.js';
 import { DEMOS } from './demos.js';
+
 import { motifAccords } from './harmonie.js';
 
 export function installAgent(app) {
