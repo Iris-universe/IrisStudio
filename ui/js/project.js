@@ -16,7 +16,7 @@ export function emptyProject(name = 'Nouveau morceau') {
 }
 
 export const uid = (p) => {
-  const used = new Set([...p.channels.map((c) => c.id), ...p.patterns.map((x) => x.id), ...p.mixer.flatMap((m) => m.fx.map((f) => f.id))]);
+  const used = new Set([...p.channels.map((c) => c.id), ...p.patterns.map((x) => x.id), ...p.mixer.flatMap((m) => m.fx.map((f) => f.id)), ...(p.playlist.autos || []).map((a) => a.id)]);
   let id = Math.max(p.nextId || 1, 1);
   while (used.has(id)) id++;
   p.nextId = id + 1;
@@ -52,6 +52,13 @@ export function addFx(p, ins, type, params = {}) {
   for (const [k, v] of Object.entries(params)) { const s = FX[type].params.find((x) => x.id === k); if (s) fx.p[s.idx] = v; }
   p.mixer[ins].fx.push(fx);
   return fx;
+}
+
+/** courbe d'automatisation : `cible` = { type: 'fx', id, p } | { type: 'mix', i, k } | { type: 'canal', id, k } ; pts = [[tick, valeur]…] */
+export function addAuto(p, name, cible, pts, courbe = 'lin') {
+  const a = { id: uid(p), name, on: true, cible, courbe, pts };
+  (p.playlist.autos ||= []).push(a);
+  return a;
 }
 
 export function addPattern(p, name, len = 16) {
@@ -176,6 +183,7 @@ export function normalize(p) {
   for (const c of o.channels) mx = Math.max(mx, c.id);
   for (const x of o.patterns) mx = Math.max(mx, x.id);
   for (const m of o.mixer) for (const f of m.fx) mx = Math.max(mx, f.id);
+  for (const a of (o.playlist.autos ||= [])) mx = Math.max(mx, a.id);
   o.nextId = Math.max(o.nextId || 1, mx + 1);
   return o;
 }

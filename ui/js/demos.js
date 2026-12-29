@@ -1,6 +1,7 @@
 // Projets de démonstration : un par style, construits ici (rythme, sons, mixage, structure).
 import { emptyProject, addChannel, addPattern, addFx, BAR, STEP } from './project.js';
 import { parseNote } from './instruments.js';
+import { MORCEAUX } from './morceaux.js';
 
 /** rythme en texte : x = coup, X = accent, o = doux, . = rien (les espaces sont ignorés) */
 function steps(pat, ch, str, key = 60) {
@@ -154,4 +155,5 @@ export const DEMOS = [
       return p;
     },
   },
+  ...MORCEAUX,
 ];

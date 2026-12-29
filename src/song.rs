@@ -37,7 +37,42 @@ pub struct Ins {
     pub mute: bool,
     pub solo: bool,
 }
+/// ce qu'une courbe d'automatisation fait bouger
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Cible {
+    Fx { ins: usize, idx: usize, p: usize },
+    InsVol(usize),
+    InsPan(usize),
+    ChanVol(usize),
+    Synth { ch: usize, k: usize },
+}
+/// réglages de synthé qu'on peut automatiser
+pub const SYNTH_AUTO: [&str; 9] = ["cut", "res", "drive", "lfo_rate", "lfo_cut", "lfo_pitch", "det", "noise", "pw"];
+pub struct Auto {
+    pub cible: Cible,
+    pub pts: Vec<(f64, f32)>, // (ticks, valeur), triés
+    pub log: bool,            // interpolation logarithmique (fréquences)
+    pub base: f32,            // réglage du projet, remis à l'arrêt
+}
+impl Auto {
+    pub fn val(&self, t: f64) -> f32 {
+        let i = self.pts.partition_point(|p| p.0 <= t);
+        if i == 0 {
+            return self.pts[0].1;
+        }
+        let a = self.pts[i - 1];
+        let Some(&b) = self.pts.get(i) else { return a.1 };
+        let f = ((t - a.0) / (b.0 - a.0).max(1e-9)) as f32;
+        if self.log && a.1 > 0.0 && b.1 > 0.0 {
+            a.1 * (b.1 / a.1).powf(f)
+        } else {
+            a.1 + (b.1 - a.1) * f
+        }
+    }
+}
+
 pub struct Song {
+    pub autos: Vec<Auto>,
     pub bpm: f64,
     pub metronome: bool,
     pub chans: Vec<Chan>,
@@ -53,6 +88,7 @@ impl Song {
     pub fn empty(sr: f32) -> Song {
         let _ = sr;
         Song {
+            autos: vec![],
             bpm: 140.0,
             metronome: false,
             chans: vec![],
@@ -62,6 +98,19 @@ impl Song {
             ins: vec![Ins { vol: 0.8, pan: 0.0, mute: false, solo: false }; MAX_INS],
             fx: (0..MAX_INS).map(|_| vec![]).collect(),
             any_solo: false,
+        }
+    }
+    /// le réglage visé par une automatisation (None si l'instrument n'est pas un synthé)
+    pub fn reglage(&mut self, c: Cible) -> Option<&mut f32> {
+        match c {
+            Cible::Fx { ins, idx, p } => self.fx.get_mut(ins)?.get_mut(idx)?.p.get_mut(p),
+            Cible::InsVol(i) => self.ins.get_mut(i).map(|x| &mut x.vol),
+            Cible::InsPan(i) => self.ins.get_mut(i).map(|x| &mut x.pan),
+            Cible::ChanVol(i) => self.chans.get_mut(i).map(|x| &mut x.vol),
+            Cible::Synth { ch, k } => match &mut self.chans.get_mut(ch)?.inst {
+                Inst::Synth(s) => Some([&mut s.cut, &mut s.res, &mut s.drive, &mut s.lfo_rate, &mut s.lfo_cut, &mut s.lfo_pitch, &mut s.det, &mut s.noise, &mut s.pw].into_iter().nth(k)?),
+                _ => None,
+            },
         }
     }
     pub fn pat_index(&self, id: u32) -> Option<usize> {
@@ -135,6 +184,12 @@ fn compile_inst(c: &Value, samples: &Samples, sr: f64, errors: &mut Vec<String>)
             dtype: num(p, "dtype", 0.0) as u8,
             tone: f(p, "tone", 8000.0),
             vol: db(f(p, "vol", -3.0)),
+            drive2: db(f(p, "drive2", 0.0)),
+            dtype2: num(p, "dtype2", 1.0) as u8,
+            bump: f(p, "bump", 0.0),
+            bumpf: f(p, "bumpf", 700.0),
+            sub: f(p, "sub", 0.0),
+            gate: num(p, "gate", 0.0) > 0.5,
         }),
         "drum" => Inst::Drum(DrumP {
             kind: num(p, "kind", 0.0) as u8,
@@ -331,6 +386,37 @@ pub fn compile(pj: &Value, samples: &Samples, sr: f64, known_fx: &mut HashSet<u3
         }
     }
     *known_fx = seen;
+    // automatisations de la playlist
+    for a in pj.pointer("/playlist/autos").and_then(|c| c.as_array()).unwrap_or(&empty) {
+        let Some(c) = a.get("cible").filter(|_| num(a, "on", 1.0) > 0.5) else { continue };
+        let k = c.get("k").and_then(|k| k.as_str()).unwrap_or("vol");
+        let i = num(c, "i", 0.0) as usize;
+        let cible = match c.get("type").and_then(|t| t.as_str()) {
+            Some("fx") => {
+                let id = id_of(c);
+                (0..s.fx.len()).find_map(|ins| s.fx[ins].iter().position(|e| e.id == id).map(|idx| Cible::Fx { ins, idx, p: num(c, "p", 0.0) as usize }))
+            }
+            Some("mix") if k == "pan" => Some(Cible::InsPan(i)),
+            Some("mix") => Some(Cible::InsVol(i)),
+            Some("canal") => ch_index.get(&id_of(c).to_string()).and_then(|&ch| match SYNTH_AUTO.iter().position(|x| *x == k) {
+                Some(k) => Some(Cible::Synth { ch, k }),
+                None if k == "vol" => Some(Cible::ChanVol(ch)),
+                None => None,
+            }),
+            _ => None,
+        };
+        let mut pts: Vec<(f64, f32)> = a
+            .get("pts")
+            .and_then(|p| p.as_array())
+            .unwrap_or(&empty)
+            .iter()
+            .filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()? as f32)))
+            .collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let Some(cible) = cible.filter(|_| !pts.is_empty()) else { continue };
+        let Some(base) = s.reglage(cible).map(|r| *r) else { continue };
+        s.autos.push(Auto { cible, pts, log: a.get("courbe").and_then(|x| x.as_str()) == Some("log"), base });
+    }
     s.any_solo = s.ins.iter().any(|i| i.solo);
     (s, errors)
 }

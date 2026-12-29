@@ -2,6 +2,7 @@
 import { N_INS, addFx } from './project.js';
 import { FX } from './instruments.js';
 import { knob, fader, vu, esc } from './widgets.js';
+import { automatisable } from './courbes.js';
 
 export class Mixer {
   constructor(app, el) {
@@ -39,9 +40,11 @@ export class Mixer {
     this.vus[i] = v;
     const db = el.querySelector('.db');
     const f = fader(() => m.vol, (x) => { app.tweak('mxvol' + i, () => (m.vol = x)); db.textContent = f.dataset.db; app.mark('mixer.vol'); }, { h: 150, ctl: i === 0 ? 'master-fader' : `fader:${i}` });
+    automatisable(app, f, { type: 'mix', i, k: 'vol' });
     el.querySelector('.row').append(v, f);
     db.textContent = f.dataset.db;
     const pan = knob({ label: 'Pan', min: -1, max: 1, def: 0, help: 'Panoramique' }, () => m.pan, (x) => app.tweak('mxpan' + i, () => (m.pan = x)), { small: true, ctl: `pan:${i}` });
+    automatisable(app, pan, { type: 'mix', i, k: 'pan' });
     el.querySelector('.pan').appendChild(pan);
     el.onclick = (e) => { if (e.target.closest('.fader, .knob, button')) return; this.selIns = i; this.strips.querySelectorAll('.strip').forEach((s, k) => s.classList.toggle('sel', k === i)); this.renderFx(); app.mark('mixer.select'); };
     el.querySelector('.sn').ondblclick = async () => { const n = await app.prompt('Nom de la piste', m.name); if (n) app.store.change(() => (m.name = n)); };
@@ -70,6 +73,7 @@ export class Mixer {
       const kn = box.querySelector('.kn');
       for (const s of spec.params) {
         const k = knob(s, () => fx.p[s.idx], (v) => { app.tweak(`fx${fx.id}.${s.id}`, () => (fx.p[s.idx] = v)); app.mark('fx.param'); }, { ctl: `fx:${fx.type}.${s.id}` });
+        if (!s.choices) automatisable(app, k, { type: 'fx', id: fx.id, p: s.idx });
         kn.appendChild(k);
       }
       box.querySelector('.on-b').onclick = () => app.store.change(() => (fx.on = !fx.on));

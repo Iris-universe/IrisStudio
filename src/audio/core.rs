@@ -63,6 +63,17 @@ impl Telemetry {
     }
 }
 
+/// les queues de filtres finissent en nombres minuscules (« dénormaux ») que le processeur calcule
+/// très lentement : on lui dit de les prendre pour des zéros
+fn sans_denormaux() {
+    #[cfg(target_arch = "x86_64")]
+    #[allow(deprecated)]
+    unsafe {
+        use std::arch::x86_64::{_mm_getcsr, _mm_setcsr};
+        _mm_setcsr(_mm_getcsr() | 0x8040);
+    }
+}
+
 pub struct Core {
     pub sr: f32,
     song: Box<Song>,
@@ -83,6 +94,12 @@ pub struct Core {
     master_vol: f32,
     metro_t: f32,
     metro_f: f32,
+    /// les automatisations tiennent les réglages (à rendre au projet à l'arrêt)
+    auto_on: bool,
+    /// pistes qui viennent de recevoir une note (pour l'effet « pompe »)
+    hits: u16,
+    /// échantillons de silence en sortie des effets : une piste muette depuis 3 s n'est plus calculée
+    calme: [u32; MAX_INS],
     rx: Option<rtrb::Consumer<Msg>>,
     garbage: Option<rtrb::Producer<Garbage>>,
     tele: std::sync::Arc<Telemetry>,
@@ -109,6 +126,9 @@ impl Core {
             master_vol: 1.0,
             metro_t: 1.0,
             metro_f: 1000.0,
+            auto_on: false,
+            hits: 0,
+            calme: [0; MAX_INS],
             rx,
             garbage,
             tele,
@@ -187,6 +207,7 @@ impl Core {
             return;
         }
         let uid = c.id;
+        self.hits |= 1 << c.ins;
         match &c.inst {
             // kicks et percus : un nouveau coup étouffe le précédent (sauf charleys/crash entre eux)
             Inst::Kick(_) => {
@@ -322,11 +343,40 @@ impl Core {
         self.voices.iter().filter(|v| v.on).count()
     }
 
+    /// règle les automatisations à la position courante, ou rend leurs réglages au projet
+    fn automatise(&mut self, active: bool) {
+        if !active && !self.auto_on {
+            return;
+        }
+        self.auto_on = active;
+        let autos = std::mem::take(&mut self.song.autos);
+        for a in &autos {
+            if let Some(r) = self.song.reglage(a.cible) {
+                *r = if active { a.val(self.pos) } else { a.base };
+            }
+        }
+        self.song.autos = autos;
+    }
+
     pub fn render(&mut self, out: &mut [[f32; 2]]) {
         self.poll();
+        sans_denormaux();
+        if self.song.autos.is_empty() || !self.song_mode || !self.playing {
+            self.automatise(false);
+            self.bloc(out);
+        } else {
+            for b in out.chunks_mut(32) {
+                self.automatise(true);
+                self.bloc(b);
+            }
+        }
+        self.telemetrie();
+    }
+
+    fn bloc(&mut self, out: &mut [[f32; 2]]) {
         let sr = self.sr;
         let tps = self.song.bpm * PPQ / 60.0 / sr as f64; // ticks par échantillon
-        let cx = Ctx { sr, bpm: self.song.bpm as f32 };
+        let mut cx = Ctx { sr, bpm: self.song.bpm as f32, hits: 0 };
         let n_ch = self.song.chans.len().min(MAX_CH);
         // gains des canaux pour ce bloc
         let mut gl = [0f32; MAX_CH];
@@ -346,6 +396,8 @@ impl Core {
             let v = if audible { s.vol * s.vol * 1.5625 } else { 0.0 }; // 0.8 = 0 dB
             ins_gain[i] = (a * v, b * v);
         }
+
+        let dort = (sr * 3.0) as u32;
 
         for frame in out.iter_mut() {
             // évènements du séquenceur
@@ -404,13 +456,25 @@ impl Core {
                     }
                 }
             }
+            cx.hits = std::mem::take(&mut self.hits);
             // pistes du mixeur -> master
             let (mut ml, mut mr) = self.bus[0];
             for i in 1..MAX_INS {
                 let (mut l, mut r) = self.bus[i];
+                if l != 0.0 || r != 0.0 {
+                    if self.calme[i] > dort {
+                        let n = (self.calme[i] - dort - 1) as usize;
+                        self.song.fx[i].iter_mut().for_each(|f| f.saute(n));
+                    }
+                    self.calme[i] = 0;
+                } else if self.calme[i] > dort {
+                    self.calme[i] = self.calme[i].saturating_add(1);
+                    continue;
+                }
                 for f in self.song.fx[i].iter_mut() {
                     (l, r) = f.process(l, r, &cx);
                 }
+                self.calme[i] = if l.abs().max(r.abs()) < 1e-8 { self.calme[i] + 1 } else { 0 };
                 l *= ins_gain[i].0;
                 r *= ins_gain[i].1;
                 let pk = l.abs().max(r.abs());
@@ -438,8 +502,9 @@ impl Core {
             let (l, r) = self.limiter.run(ml, mr, sr);
             *frame = [l, r];
         }
+    }
 
-        // télémétrie
+    fn telemetrie(&mut self) {
         let t = &self.tele;
         t.pos.store(self.pos.to_bits(), Ordering::Relaxed);
         t.playing.store(self.playing, Ordering::Relaxed);

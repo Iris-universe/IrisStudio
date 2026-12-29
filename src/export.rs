@@ -13,6 +13,12 @@ pub fn render(project: &Value, samples: &Samples, sr: f64, song_mode: bool, pat:
 
 /// idem + crêtes maximales de chaque piste (avant le limiteur de sortie)
 pub fn render_stats(project: &Value, samples: &Samples, sr: f64, song_mode: bool, pat: u32, loops: u32, out: &Path, progress: impl Fn(f64)) -> Result<(f64, Vec<f32>), String> {
+    render_partie(project, samples, sr, song_mode, pat, loops, None, out, progress)
+}
+
+/// `partie` = (début, fin) en ticks : n'exporte qu'un passage du morceau
+#[allow(clippy::too_many_arguments)]
+pub fn render_partie(project: &Value, samples: &Samples, sr: f64, song_mode: bool, pat: u32, loops: u32, partie: Option<(f64, f64)>, out: &Path, progress: impl Fn(f64)) -> Result<(f64, Vec<f32>), String> {
     let (s, _errs) = song::compile(project, samples, sr, &mut HashSet::new());
     let bpm = s.bpm;
     let len_ticks = if song_mode {
@@ -24,11 +30,16 @@ pub fn render_stats(project: &Value, samples: &Samples, sr: f64, song_mode: bool
         let i = s.pat_index(pat).ok_or("motif introuvable")?;
         s.pats[i].len * loops.max(1) as f64
     };
+    let (from, len_ticks) = match partie {
+        Some((a, b)) if song_mode && a < b && a < len_ticks => (a, b.min(len_ticks) - a),
+        Some(_) => return Err("passage hors du morceau".into()),
+        None => (0.0, len_ticks),
+    };
     let total = (len_ticks / (bpm * PPQ / 60.0) * sr) as usize;
     let tail_max = (sr * 6.0) as usize;
     let mut core = Core::new(sr, None, None, Arc::new(Telemetry::new()));
     core.set_song(Box::new(s));
-    core.apply(Cmd::Play { song: song_mode, pat, from: 0.0 });
+    core.apply(Cmd::Play { song: song_mode, pat, from });
 
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;

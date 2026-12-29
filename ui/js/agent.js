@@ -1,8 +1,9 @@
 // API de pilotage par l'assistant d'Orbiz (via iris-link). Chaque fonction reçoit un objet d'arguments
 // et renvoie un objet sérialisable. Les outils sont déclarés dans src/irislink.rs.
-import { addChannel, addPattern, addFx, setSteps, notesOf, STEP, BAR, N_INS, N_TRACKS } from './project.js';
+import { addChannel, addPattern, addFx, addAuto, setSteps, notesOf, STEP, BAR, N_INS, N_TRACKS } from './project.js';
 import { PRESETS, PARAMS, FX, defaults, presetById, parseNote, noteName, TYPE_LABEL } from './instruments.js';
 import { DEMOS } from './demos.js';
+import { ciblesPossibles, courbeDe, viser } from './courbes.js';
 
 export function installAgent(app) {
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -149,6 +150,23 @@ export function installAgent(app) {
         return { ok: true, clip: { motif: pat.name, piste: tr + 1, mesure: clip.start / BAR + 1, mesures: clip.len / BAR } };
       }
       return { error: 'action : add, remove, clear' };
+    },
+    automation({ action, where, param, points, curve }) {
+      const lieux = ciblesPossibles(app.p), bas = (v) => String(v ?? '').toLowerCase();
+      if (action === 'targets') return lieux.map((l) => ({ where: l.nom, params: l.cibles.map((k) => { const s = viser(app.p, k.cible).spec; return { param: k.nom, plage: [s.min, s.max], unite: s.unit }; }) }));
+      if (action === 'list') return (app.p.playlist.autos || []).map((a) => { const v = viser(app.p, a.cible); return { nom: a.name, active: a.on !== false, ou: v?.ou || 'réglage retiré', param: v?.spec.label, points: a.pts.map(([t, x]) => ({ bar: r2(t / BAR + 1), value: r2(x) })) }; });
+      const trouve = (l, v) => l.find((x) => bas(x.nom) === bas(v)) || (v ? l.find((x) => bas(x.nom).includes(bas(v))) : null);
+      const lieu = trouve(lieux, where), k = lieu && trouve(lieu.cibles, param);
+      if (!k) return { error: 'where ou param introuvable (voir action = targets)' };
+      const a = courbeDe(app.p, k.cible);
+      if (action === 'remove') { if (!a) return { error: 'pas de courbe sur ce réglage' }; app.store.change((p) => (p.playlist.autos = p.playlist.autos.filter((x) => x !== a))); return { ok: true }; }
+      if (action !== 'set') return { error: 'action : targets, list, set, remove' };
+      const v = viser(app.p, k.cible), s = v.spec;
+      const pts = (points || []).map((q) => [(Math.max(1, Number(q.bar)) - 1) * BAR, Math.max(s.min, Math.min(s.max, Number(q.value)))]).sort((x, y) => x[0] - y[0]);
+      if (!pts.length || pts.flat().some((n) => !isFinite(n))) return { error: 'points = [{ bar, value }], au moins un' };
+      const forme = curve === 'log' || curve === 'lin' ? curve : a?.courbe || (s.log ? 'log' : 'lin');
+      app.store.change((p) => { if (a) { a.pts = pts; a.courbe = forme; a.on = true; } else addAuto(p, `${v.nom} : ${s.label.toLowerCase()}`, k.cible, pts, forme); });
+      return { ok: true, courbe: `${lieu.nom} · ${k.nom}`, points: pts.length };
     },
     mixer({ insert, name, vol, pan, mute, solo, add_fx, set_fx, remove_fx }) {
       const i = Math.round(Number(insert));
