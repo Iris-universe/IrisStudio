@@ -1,8 +1,9 @@
 // Playlist : l'arrangement du morceau (motifs placés dans le temps, sur des pistes).
 import { BAR, PPQ, STEP, N_TRACKS } from './project.js';
 import { esc } from './widgets.js';
+import { Courbes, HW } from './courbes.js';
 
-const HW = 120, RH = 24;
+const RH = 24, ZMIN = 3; // règle, zoom le plus large (pixels par mesure)
 
 export class Playlist {
   constructor(app, el) {
@@ -14,13 +15,16 @@ export class Playlist {
       <span style="color:var(--dim)">Joue en mode <b style="color:var(--acc)">MORCEAU</b>.</span>
       <button id="pl-play" data-ctl="pl-play">▶ Écouter le morceau</button>
       <button id="pl-clear">Tout effacer</button>
+      <button id="pl-tout" title="Voir tout le morceau d'un coup (Ctrl + molette = zoomer)">Tout voir</button>
       <span class="hint">Choisis un motif à gauche puis clique dans la grille pour le placer · glisser = déplacer · bord droit = longueur · clic droit = effacer · double-clic = éditer le motif</span></div>
-      <div class="pl-body"><div class="pl-pats" data-zone="pl-patterns"></div><div class="ed-wrap"><canvas></canvas></div></div>`;
+      <div class="pl-body"><div class="pl-pats" data-zone="pl-patterns"></div><div class="pl-col"><div class="ed-wrap"><canvas></canvas></div><div class="pl-autos"></div></div></div>`;
     this.wrap = el.querySelector('.ed-wrap');
     this.pats = el.querySelector('.pl-pats');
     this.c = el.querySelector('canvas'); this.g = this.c.getContext('2d');
     el.querySelector('#pl-play').onclick = () => { app.setSongMode(true); app.play(0); };
     el.querySelector('#pl-clear').onclick = async () => { if (await app.confirm('Retirer tous les motifs de la playlist ?', 'Effacer')) app.store.change((p) => (p.playlist.clips = [])); };
+    el.querySelector('#pl-tout').onclick = () => this.toutVoir();
+    this.courbes = new Courbes(app, this, el.querySelector('.pl-autos'));
     new ResizeObserver(() => this.resize()).observe(this.wrap);
     this.setupMouse();
   }
@@ -33,6 +37,7 @@ export class Playlist {
     this.c.width = r.width * dpr; this.c.height = r.height * dpr;
     this.c.style.width = r.width + 'px'; this.c.style.height = r.height + 'px';
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.cadre) this.neuf = true; // pas encore zoomé à la main : reste cadré quand la place change
     this.draw();
   }
 
@@ -45,6 +50,7 @@ export class Playlist {
       d.ondblclick = () => { app.setPattern(Number(d.dataset.id)); app.show('rack'); };
     });
     this.pats.querySelector('[data-new]').onclick = () => { app.newPattern(); this.render(); };
+    this.courbes.render();
     this.draw();
   }
 
@@ -73,6 +79,7 @@ export class Playlist {
 
   draw() {
     if (!this.W || this.el.hidden) return;
+    if (this.neuf) { this.neuf = false; this.sy = 0; this.cadre = true; this.toutVoir(44); return; }
     const g = this.g, W = this.W, H = this.H, p = this.app.p;
     g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H);
     const b0 = Math.floor(this.sx / this.bw), b1 = b0 + Math.ceil((W - HW) / this.bw) + 1;
@@ -133,29 +140,49 @@ export class Playlist {
     g.fillStyle = '#8a94a3'; g.font = '11px Segoe UI'; g.fillText('Mesure', 8, 16);
     for (let b = b0; b <= b1; b++) {
       const x = this.tx(b * BAR); if (x < HW) continue;
-      const every = this.bw < 24 ? 4 : 1;
+      const every = this.bw < 9 ? 16 : this.bw < 24 ? 4 : 1;
       if (b % every === 0) { g.fillStyle = b % 4 === 0 ? '#e3e7ee' : '#8a94a3'; g.fillText(String(b + 1), x + 3, 16); }
       g.fillStyle = '#3a4250'; g.fillRect(x, b % 4 === 0 ? 4 : 14, 1, RH);
     }
     // repères : le nom des parties (intro, drop…)
-    for (const r of p.playlist.reperes || []) {
+    const reperes = p.playlist.reperes || [];
+    for (const [i, r] of reperes.entries()) {
       const x = this.tx(r.t); if (x < HW - 1 || x > W) continue;
       g.font = 'bold 11px Segoe UI';
-      const w = g.measureText(r.name).width + 10;
+      const w = Math.min(g.measureText(r.name).width + 10, reperes[i + 1] ? this.tx(reperes[i + 1].t) - x - 1 : W); // jamais sur le suivant
       g.fillStyle = 'rgba(127,214,255,.35)'; g.fillRect(x, RH, 1, H);
       g.fillStyle = '#7fd6ff'; g.fillRect(x, 0, w, RH);
-      g.fillStyle = '#10141a'; g.fillText(r.name, x + 5, 16);
+      g.save(); g.beginPath(); g.rect(x, 0, w, RH); g.clip(); g.fillStyle = '#10141a'; g.fillText(r.name, x + 5, 16); g.restore();
     }
     // fin du morceau
     const end = p.playlist.clips.reduce((a, c) => Math.max(a, c.start + c.len), 0);
     if (end > 0) { const x = this.tx(Math.ceil(end / BAR) * BAR); if (x > HW) { g.fillStyle = '#ff4d4d'; g.fillRect(x, 0, 2, RH); } }
+    this.courbes.draw();
+  }
+
+  /** zoome (jusqu'à `max` pixels par mesure) pour que le morceau entier tienne dans la largeur */
+  toutVoir(max = 200) {
+    const p = this.app.p.playlist;
+    const fin = Math.max(4 * BAR, ...p.clips.map((c) => c.start + c.len), ...(p.autos || []).flatMap((a) => a.pts.map((q) => q[0])));
+    this.bw = Math.max(ZMIN, Math.min(max, (this.W - HW - 12) / (fin / BAR))); this.sx = 0; this.draw();
+  }
+
+  /** molette : Ctrl = zoom autour de x, sinon défilement dans le temps */
+  molette(e, x) {
+    this.cadre = false;
+    if (e.ctrlKey) {
+      const t = this.xt(x);
+      this.bw = Math.max(ZMIN, Math.min(200, this.bw * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      this.sx = Math.max(0, (t / BAR) * this.bw - (x - HW));
+    } else this.sx = Math.max(0, this.sx + (e.deltaX || e.deltaY));
+    this.draw();
   }
 
   tick(s) { if (s.playing || this._was) this.draw(); this._was = s.playing; }
 
   setupMouse() {
     const c = this.c, app = this.app;
-    let drag = null;
+    let drag = null, pose = 0; // pose : dernier clip ajouté (un double-clic dans le vide n'ouvre pas le motif)
     const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const snap = (t, alt) => { const q = alt ? PPQ : BAR; return Math.max(0, Math.round(t / q) * q); };
     const floorSnap = (t, alt) => { const q = alt ? PPQ : BAR; return Math.max(0, Math.floor(t / q) * q); };
@@ -178,10 +205,10 @@ export class Playlist {
       const hit = this.clipAt(x, y);
       if (e.button === 2) { drag = { mode: 'erase' }; if (hit) this.erase(hit.c); return; }
       if (hit) {
-        if (e.detail >= 2) { app.setPattern(hit.c.pat); app.show('rack'); return; }
         drag = hit.edge ? { mode: 'resize', c: hit.c } : { mode: 'move', c: hit.c, dx: this.xt(x) - hit.c.start };
         return;
       }
+      pose = performance.now();
       const pat = app.curPat();
       const clip = { pat: pat.id, track: tr, start: floorSnap(this.xt(x), e.altKey), len: pat.len * STEP };
       quiet((p) => p.playlist.clips.push(clip));
@@ -213,6 +240,7 @@ export class Playlist {
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('dblclick', (e) => {
       const [x, y] = pos(e);
+      if (x > HW && y > RH && performance.now() - pose > 600) { const hit = this.clipAt(x, y); if (hit) { app.setPattern(hit.c.pat); app.show('rack'); } return; }
       if (x < HW && x >= 22 && y > RH) {
         const tr = this.yt(y);
         app.prompt('Nom de la piste', app.p.playlist.tracks[tr].name).then((n) => n && app.store.change((p) => (p.playlist.tracks[tr].name = n)));
@@ -220,12 +248,9 @@ export class Playlist {
     });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (e.ctrlKey) {
-        const [x] = pos(e); const t = this.xt(x);
-        this.bw = Math.max(10, Math.min(200, this.bw * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-        this.sx = Math.max(0, (t / BAR) * this.bw - (x - HW));
-      } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) this.sx = Math.max(0, this.sx + (e.deltaX || e.deltaY));
-      else this.sy = Math.max(0, Math.min(Math.max(0, N_TRACKS * this.th - (this.H - RH)), this.sy + e.deltaY));
+      if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return this.molette(e, pos(e)[0]);
+      this.cadre = false;
+      this.sy = Math.max(0, Math.min(Math.max(0, N_TRACKS * this.th - (this.H - RH)), this.sy + e.deltaY));
       this.draw();
     }, { passive: false });
   }

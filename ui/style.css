@@ -64,6 +64,15 @@ kbd { font: 10px Consolas, monospace; color: var(--dim); border: 1px solid var(-
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
 .view[hidden] { display: none; }
 #inspector { width: 330px; flex: none; background: var(--bg2); border-left: 1px solid var(--line); overflow-y: auto; }
+/* un cours ouvert pousse le studio au lieu de couvrir les réglages de l'instrument, dont il parle souvent */
+body:has(#learn:not([hidden])) #work { right: 420px; }
+@media (max-width: 1700px) {
+  body:has(#learn:not([hidden])) #work { right: 340px; }
+  body:has(#learn:not([hidden])) #browser { width: 170px; }
+  body:has(#learn:not([hidden])) #inspector { width: 290px; }
+  #learn { width: 340px !important; }
+}
+@media (max-width: 1300px) { body:has(#learn:not([hidden])) #browser:not(.hl) { display: none; } }
 
 /* ---------------------------------------------------------------- navigateur */
 .br-tabs { display: flex; border-bottom: 1px solid var(--line); }
@@ -114,6 +123,17 @@ kbd { font: 10px Consolas, monospace; color: var(--dim); border: 1px solid var(-
 .ed-wrap { flex: 1; position: relative; min-height: 0; }
 .ed-wrap canvas { position: absolute; left: 0; top: 0; }
 .pl-body { flex: 1; display: flex; min-height: 0; }
+.pl-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pl-autos { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line2); background: var(--bg2); position: relative; }
+.ca-bord { position: absolute; left: 0; right: 0; top: -4px; height: 7px; cursor: ns-resize; z-index: 2; }
+.ca-bord:hover { background: #ff8a3d55; }
+.ca-head { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-bottom: 1px solid var(--line); }
+.ca-head button { padding: 2px 9px; white-space: nowrap; flex: none; }
+.ca-head .ca-plie { background: none; border-color: transparent; font-weight: 600; }
+.ca-head .hint { color: var(--dim); font-size: 12px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ca-wrap { flex: 1; min-height: 0; position: relative; }
+.ca-wrap canvas { position: absolute; left: 0; top: 0; }
+.pl-autos.plie .ca-wrap, .pl-autos.plie .ca-bord, .pl-autos.plie .hint { display: none; }
 .pl-pats { width: 150px; flex: none; border-right: 1px solid var(--line); overflow-y: auto; background: var(--bg2); }
 .pl-pats .pp { padding: 6px 10px; cursor: pointer; border-left: 4px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-pats .pp:hover { background: var(--bg3); }
@@ -155,6 +175,8 @@ kbd { font: 10px Consolas, monospace; color: var(--dim); border: 1px solid var(-
 /* ---------------------------------------------------------------- potards */
 .knob { width: 62px; display: flex; flex-direction: column; align-items: center; cursor: ns-resize; padding: 2px 0; border-radius: 6px; }
 .knob.small { width: 34px; }
+.knob.auto, .fader.auto { position: relative; }
+.knob.auto::after, .fader.auto::after { content: '∿'; position: absolute; right: 2px; top: -3px; color: #7fd6ff; font: bold 13px/1 sans-serif; pointer-events: none; }
 .knob .kb { fill: #12151a; stroke: #3a4250; stroke-width: 3; }
 .knob .ka { fill: none; stroke: var(--acc); stroke-width: 3; stroke-linecap: round; }
 .knob .kp { stroke: #fff; stroke-width: 2; stroke-linecap: round; }

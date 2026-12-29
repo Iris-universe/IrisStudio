@@ -1,6 +1,7 @@
 // Panneau de droite : réglages de l'instrument sélectionné.
 import { PARAMS, PRESETS, TYPE_LABEL, defaults, presetById, isBlack, noteName } from './instruments.js';
 import { knob, esc } from './widgets.js';
+import { automatisable } from './courbes.js';
 
 const invoke = (...a) => window.__TAURI__.core.invoke(...a);
 
@@ -48,6 +49,7 @@ export class Inspector {
         else app.tweak(`p${ch.id}.${s.id}`, () => (ch.params[s.id] = v));
         app.mark('param.' + s.id);
       }, { ctl: `p.${s.id}` });
+      if (ch.type === 'synth' && !s.choices) automatisable(app, k, { type: 'canal', id: ch.id, k: s.id });
       sec.querySelector('.kn').appendChild(k);
     }
   }

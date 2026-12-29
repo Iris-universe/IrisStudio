@@ -23,15 +23,15 @@ Sans Windows (ou sans fenêtre) : `rendu/` est un petit programme à part (ni Ta
 ## Interface (`ui/js/`)
 - `project.js` : modèle JSON + `Store` (annuler/rétablir par instantanés JSON, envoi `set_project` une requête à la fois, sauvegarde auto). Réglages continus : `app.tweak(clé, fn)` (silencieux, regroupé dans l'historique) ; sinon `store.change(fn)` reconstruit les vues.
 - `instruments.js` : paramètres des instruments/effets (plages, aides en français) et préréglages. Convention FL : 60 = C5.
-- `app.js` (transport, clavier, fichiers, fenêtres), `rack.js` (séquenceur), `pianoroll.js`, `playlist.js`, `mixer.js`, `inspector.js`, `browser.js`, `morceaux.js` (morceaux entiers écrits en code, ajoutés aux démos), `demos.js` (7 démos : hardcore, uptempo, hardstyle, techno, house, hip-hop, DnB), `coach.js`, `learn.js` + `lessons.js` (16 cours ; étapes avec `check(x)`, `hl` = data-ctl / data-zone / `@sélecteur`), `agent.js` (`window.irisAgent`), `bridge.js`.
+- `app.js` (transport, clavier, fichiers, fenêtres), `rack.js` (séquenceur), `pianoroll.js`, `playlist.js`, `courbes.js` (automatisation dessinée sous la playlist, clic droit sur un potard = `automatisable`), `mixer.js`, `inspector.js`, `browser.js`, `morceaux.js` (morceaux entiers écrits en code, ajoutés aux démos), `demos.js` (7 démos : hardcore, uptempo, hardstyle, techno, house, hip-hop, DnB), `coach.js`, `learn.js` + `lessons.js` (17 cours ; étapes avec `check(x)`, `hl` = data-ctl / data-zone / `@sélecteur`), `agent.js` (`window.irisAgent`), `bridge.js`.
 
 ## Tester
 Lancer l'exe puis `require('../iris-link/pipe').request('irisstudio', { cmd: 'call', tool: 'get_state', args: {} })`. `execute_javascript` : `window.__app` = app. `screenshot` renvoie un PNG.
 
-`node outils/essai-ui.cjs mode-calme <dossier>` : ouvre la vraie interface dans Chromium avec un faux moteur, vérifie le projet envoyé et prend des vues. `outils/mesure.py` : LUFS, crête réelle, spectre, par partie.
+`node outils/essai-ui.cjs mode-calme <dossier>` : ouvre la vraie interface dans Chromium avec un faux moteur, vérifie le projet envoyé et prend des vues. `node outils/essai-courbes.cjs <dossier>` : dessine, déplace, efface des courbes à la souris, suit le cours « courbes » en entier et écrit `avant.irisp` / `apres.irisp` à rendre par `irisstudio-rendu`. `outils/mesure.py` : LUFS, crête réelle, spectre, par partie.
 
 ## Idées v2
-Dessiner les courbes d'automatisation à la souris, export des pistes séparées depuis l'appli, entrée MIDI, enregistrement au clavier dans le piano roll, sélection multiple de notes.
+Export des pistes séparées depuis l'appli, entrée MIDI, enregistrement au clavier dans le piano roll, sélection multiple de notes.
 
 ## Briques partagées
 Dépend de `../iris-briques` (workspace Rust, publié sur github.com/Iris-universe/iris-briques) : `iris-decode` (`src/decode.rs` la ré-exporte), `iris-store` (`read_json`/`write_json`…), `iris-link` (pipe, manifeste, outils génériques, capture d'écran ; `src/irislink.rs` ne contient plus que ID/NOM/INSTRUCTIONS/outils). Tout outil déclaré (sauf `screenshot`) est exécuté dans la page. Modifier une brique = la modifier dans `iris-briques` (elle sert aux autres apps).

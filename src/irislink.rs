@@ -38,6 +38,8 @@ fn tools() -> Value {
         "parameters": obj(json!({ "action": s, "pattern": any, "name": s, "len": n }), json!(["action"])) },
       { "name": "playlist", "description": "Playlist (arrangement) : action = add (pattern, track 1-16, bar = mesure de départ 1.., bars = longueur en mesures), remove (track, bar), clear. Les motifs placés sont joués en mode Morceau.",
         "parameters": obj(json!({ "action": s, "pattern": any, "track": n, "bar": n, "bars": n }), json!(["action"])) },
+      { "name": "automation", "description": "Courbes d'automatisation (un réglage qui bouge pendant le morceau, en mode Morceau) : action = targets (réglages possibles : where, param, plage), list, set (where, param, points = [{ bar: mesure 1.. (décimales permises), value }], curve = lin ou log ; remplace la courbe du réglage), remove (where, param).",
+        "parameters": obj(json!({ "action": s, "where": s, "param": s, "points": { "type": "array", "items": { "type": "object" } }, "curve": s }), json!(["action"])) },
       { "name": "mixer", "description": "Piste du mixeur (0 = master, 1-12) : name, vol (0..1, 0.8 = 0 dB), pan, mute, solo ; add_fx (eq, filter, dist, comp, delay, reverb, limiter) ; set_fx { index, params: {nom: valeur} } ; remove_fx (index).",
         "parameters": obj(json!({ "insert": n, "name": s, "vol": n, "pan": n, "mute": b, "solo": b, "add_fx": s, "set_fx": { "type": "object" }, "remove_fx": n }), json!(["insert"])) },
       { "name": "transport", "description": "Lecture : action = play, stop ; mode = pattern (motif sélectionné en boucle) ou song (playlist) ; bpm ; swing (0..1) ; metronome (booléen).",

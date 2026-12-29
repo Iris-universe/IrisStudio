@@ -277,6 +277,35 @@ export const LESSONS = [
   },
   // =====================================================================================================
   {
+    id: 'courbes', chap: '5 · Arrangement', title: 'Les courbes d\'automatisation', desc: 'Un filtre qui s\'ouvre tout seul pendant la montée.',
+    setup() {
+      const p = emptyProject('Cours · Courbes'); p.bpm = 175;
+      const kick = addChannel(p, 'kick-hardcore'), lead = addChannel(p, 'pluck'); lead.name = 'Mon lead'; lead.preset = '';
+      lead.params = { ...lead.params, w1: 0, uni: 5, cut: 6000, res: 0.2, fenv: 0, d: 400, s: 0.7, vol: -8 };
+      const mel = p.patterns[0]; mel.name = 'Montée'; mel.len = 32;
+      mel.notes[lead.id] = [57, 60, 64, 60, 57, 60, 65, 64].map((k, i) => ({ t: i * 4 * STEP, len: 3 * STEP, key: k + 12, vel: 0.8 }));
+      const beat = addPattern(p, 'Drop', 32); fill(beat, kick, [0, 4, 8, 12, 16, 20, 24, 28]); beat.notes[lead.id] = mel.notes[lead.id].map((n) => ({ ...n }));
+      p.playlist.clips = [{ pat: mel.id, track: 0, start: 0, len: 8 * BAR }, { pat: beat.id, track: 1, start: 8 * BAR, len: 8 * BAR }];
+      p.playlist.reperes = [{ t: 0, name: 'MONTÉE' }, { t: 8 * BAR, name: 'DROP' }];
+      return p;
+    },
+    view: 'playlist',
+    intro: `<p>Dans un vrai morceau, les réglages <b>bougent</b> : le filtre s'ouvre pendant la montée, le volume baisse dans le break… Plutôt que de tourner le potard à chaque écoute, on dessine sa <b>courbe</b> sous la playlist.</p>
+      <p>Ici, une montée de 8 mesures puis un drop. Le lead est aussi brillant dans l'une que dans l'autre : on va le faire arriver de loin.</p>`,
+    steps: [
+      { html: 'Écoute une fois le morceau : la montée ne monte pas.', hl: ['pl-play'], check: (x) => x.app.songMode && x.snap.playing },
+      { html: 'Sélectionne <b>Mon lead</b> dans le séquenceur, puis fais un <b>clic droit</b> sur son potard <b>Coupure</b> (à droite) → <b>Automatiser</b>.', hl: (x) => [nameHl(x.find('synth')), 'p.cut'],
+        check: (x) => (x.p.playlist.autos || []).some((a) => a.cible.type === 'canal' && a.cible.k === 'cut') },
+      { html: 'Une ligne est apparue sous la playlist. <b>Descends son point</b> de la mesure 1 tout en bas, vers <b>300 Hz</b> : le son est étouffé.', hl: ['courbes'],
+        check: (x) => { const a = x.p.playlist.autos?.find((k) => k.cible.k === 'cut'); return a && a.pts[0][0] < BAR && a.pts[0][1] < 500; } },
+      { html: '<b>Clique</b> dans la ligne à la <b>mesure 9</b> (le drop), tout en haut : au-dessus de <b>8 kHz</b>. La courbe relie les deux points.', hl: ['courbes'],
+        check: (x) => x.p.playlist.autos?.find((k) => k.cible.k === 'cut')?.pts.some(([t, v]) => t >= 7 * BAR && t <= 9 * BAR && v > 8000) },
+      { html: 'Réécoute depuis le début : le lead s\'ouvre peu à peu et le drop arrive en pleine lumière.', hl: ['pl-play'], check: (x) => x.app.songMode && x.snap.playing && (x.ev('play') || x.t > 4000) },
+    ],
+    outro: '<p>Deux points sur la même mesure font un <b>saut net</b> : parfait pour monter le volume pile au drop. Ouvre la démo <b>Mode calme</b> : ses douze courbes sont sous la playlist, à toi de les tordre.</p>',
+  },
+  // =====================================================================================================
+  {
     id: 'structure', chap: '5 · Arrangement', title: 'Structure d\'un morceau hardcore', desc: 'Intro, break, montée, drop : construire la tension.',
     setup() {
       const p = emptyProject('Cours · Structure'); p.bpm = 175;

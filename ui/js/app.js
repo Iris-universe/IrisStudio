@@ -75,6 +75,7 @@ class App {
       this.pat = this.p.patterns[0].id;
       this.sel = this.p.channels[0]?.id ?? null;
       this.songMode = this.p.playlist.clips.length > 0 && false;
+      this.playlist.neuf = true; // cadrera le morceau entier à son premier affichage
     }
     if (!this.p.patterns.some((x) => x.id === this.pat)) this.pat = this.p.patterns[0].id;
     if (this.sel != null && !this.p.channels.some((c) => c.id === this.sel)) this.sel = this.p.channels[0]?.id ?? null;
@@ -323,7 +324,8 @@ class App {
       <tr><td><span class="k">W</span> / <span class="k">X</span> (AZERTY)</td><td>Octave − / +</td></tr>
       <tr><td><span class="k">↑</span> <span class="k">↓</span></td><td>Canal précédent / suivant</td></tr>
       <tr><td>Clic droit</td><td>Effacer (pas, note, clip)</td></tr>
-      <tr><td>Double-clic sur un potard</td><td>Valeur par défaut</td></tr></table>`, [['ok', 'OK']]);
+      <tr><td>Double-clic sur un potard</td><td>Valeur par défaut</td></tr>
+      <tr><td>Clic droit sur un potard ou un fader</td><td>Automatiser : dessiner sa courbe sous la playlist</td></tr></table>`, [['ok', 'OK']]);
   }
 
   // ------------------------------------------------------------ clavier
