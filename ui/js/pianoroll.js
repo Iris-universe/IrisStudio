@@ -39,6 +39,12 @@ export class PianoRoll {
     this.setupMouse();
   }
 
+  setScale(root, scale) {
+    this.root = root; this.scale = scale;
+    this.el.querySelector('#pr-root').value = String(root); this.el.querySelector('#pr-scale').value = scale;
+    this.savePrefs(); this.draw();
+  }
+
   savePrefs() { try { localStorage.setItem('pr', JSON.stringify({ root: this.root, scale: this.scale, snap: this.snap })); } catch {} }
 
   resize() {

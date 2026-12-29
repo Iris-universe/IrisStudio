@@ -3,6 +3,7 @@ import { PRESETS } from './instruments.js';
 import { addChannel } from './project.js';
 import { DEMOS } from './demos.js';
 import { esc } from './widgets.js';
+import { ouvrirHarmonie } from './harmonie.js';
 
 const invoke = (...a) => window.__TAURI__.core.invoke(...a);
 
@@ -32,11 +33,13 @@ export class Browser {
     } else {
       this.list.innerHTML = `<div style="padding:12px;display:flex;flex-direction:column;gap:8px">
         <button id="bf-sample">＋ Sampler depuis un fichier…</button>
+        <button id="bf-harmonie" data-ctl="harmonie" title="Tonalité, tempo et suite d'accords d'un morceau ou d'une boucle">Trouver les accords d'un enregistrement…</button>
         <button id="bf-open">Ouvrir un projet…</button>
         <button id="bf-projects">Dossier des projets</button>
         <button id="bf-exports">Dossier des exports (WAV)</button>
         <div class="br-hint" style="padding:4px 0">Projets : Documents\\IrisStudio<br>Exports : Musique\\IrisStudio</div></div>`;
       this.list.querySelector('#bf-sample').onclick = async () => { const f = await invoke('sample_pick'); if (f?.length) this.app.addSamples(f); };
+      this.list.querySelector('#bf-harmonie').onclick = async () => { const f = await invoke('sample_pick'); if (f?.length) ouvrirHarmonie(this.app, f[0]); };
       this.list.querySelector('#bf-open').onclick = () => this.app.openProject();
       this.list.querySelector('#bf-projects').onclick = () => invoke('open_folder', { kind: 'projects' });
       this.list.querySelector('#bf-exports').onclick = () => invoke('open_folder', { kind: 'exports' });

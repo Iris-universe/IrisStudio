@@ -2,6 +2,8 @@
 import { PARAMS, PRESETS, TYPE_LABEL, defaults, presetById, isBlack, noteName } from './instruments.js';
 import { knob, esc } from './widgets.js';
 
+import { ouvrirHarmonie } from './harmonie.js';
+
 const invoke = (...a) => window.__TAURI__.core.invoke(...a);
 
 export class Inspector {
@@ -82,7 +84,7 @@ export class Inspector {
     const name = ch.sample ? ch.sample.split(/[\\/]/).pop() : 'Aucun fichier';
     box.innerHTML = `<div class="insp-sec"><div class="st">Fichier audio</div>
       <div style="padding:2px 4px 6px;word-break:break-all">${esc(name)}</div>
-      <div class="insp-btns" style="padding:0 4px"><button class="pick primary" data-ctl="sample-pick">Choisir un fichier…</button></div>
+      <div class="insp-btns" style="padding:0 4px"><button class="pick primary" data-ctl="sample-pick">Choisir un fichier…</button>${ch.sample ? '<button class="harm" title="Tonalité, tempo et suite d\'accords de ce fichier">Tonalité et accords</button>' : ''}</div>
       <canvas class="wavebox" width="290" height="50"></canvas></div>`;
     box.querySelector('.pick').onclick = async () => {
       const files = await invoke('sample_pick');
@@ -91,6 +93,7 @@ export class Inspector {
       app.mark('sample');
     };
     if (!ch.sample) return;
+    box.querySelector('.harm').onclick = () => ouvrirHarmonie(app, ch.sample);
     try {
       const info = await invoke('sample_info', { path: ch.sample });
       const c = box.querySelector('canvas'); if (!c) return;

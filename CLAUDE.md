@@ -12,6 +12,7 @@ Test du moteur sans interface : `irisstudio.exe --render projet.json sortie.wav 
 - `audio/inst.rs` : kick (pitch drop, distorsion 5 types, queue accordée sur la note), percus synthétisées (clap, caisse claire, charleys, crash, tom, percu), synthé soustractif (2 osc + unisson 7 voix, sub, filtre SVF, 2 ADSR, env de hauteur, LFO, glissando/mono), sampler.
 - `audio/fx.rs` : EQ, filtre, distorsion, compresseur, delay (calé tempo), reverb (Freeverb), limiteur ; paramètres = tableau `p[8]` (sens dans `ui/js/instruments.js` → `FX`).
 - `audio/dsp.rs`, `audio/mod.rs` (sortie cpal, copié d'IrisDJ sans casque), `export.rs` (WAV 24 bits hors ligne), `decode.rs` (copié d'IrisDJ), `irislink.rs` (outils + INSTRUCTIONS pour Orbiz), `store.rs`.
+- `harmonie.rs` : tempo, tonalité et suite d'accords (majeurs/mineurs, calés sur les temps) d'un enregistrement, avec une confiance par réponse ; sous `SUR`, l'interface la dit douteuse. Tempo repris d'IrisDJ ; gabarits + bonus de gamme inspirés de GemJam (aucun code repris). Commande `harmonie`, outil `analyze_audio`. Interface : `ui/js/harmonie.js` (fenêtre « Tonalité et accords », motif créé depuis les accords).
 - Données : `%APPDATA%\IrisStudio\autosave.irisp` ; projets `Documents\IrisStudio\*.irisp` ; exports `Musique\IrisStudio`.
 
 ## Interface (`ui/js/`)
@@ -20,6 +21,8 @@ Test du moteur sans interface : `irisstudio.exe --render projet.json sortie.wav 
 - `app.js` (transport, clavier, fichiers, fenêtres), `rack.js` (séquenceur), `pianoroll.js`, `playlist.js`, `mixer.js`, `inspector.js`, `browser.js`, `demos.js` (7 démos : hardcore, uptempo, hardstyle, techno, house, hip-hop, DnB), `coach.js`, `learn.js` + `lessons.js` (16 cours ; étapes avec `check(x)`, `hl` = data-ctl / data-zone / `@sélecteur`), `agent.js` (`window.irisAgent`), `bridge.js`.
 
 ## Tester
+Harmonie, sans l'appli (Linux aussi), depuis `outils/harmonie` : `cargo test --release` (24 tonalités, instrument désaccordé, cas douteux, banc) ; `cargo run --release -- morceau.mp3` (lire un fichier) ; `-- --banc 1 40` (taux de réussite, graine et nombre au choix). Interface : `node outils/essai-harmonie.cjs <exécutable harmonie> <fichier audio> <dossier de vues>`.
+
 Lancer l'exe puis `require('../iris-link/pipe').request('irisstudio', { cmd: 'call', tool: 'get_state', args: {} })`. `execute_javascript` : `window.__app` = app. `screenshot` renvoie un PNG.
 
 ## Idées v2
